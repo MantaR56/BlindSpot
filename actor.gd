@@ -1,74 +1,167 @@
 extends CharacterBody3D
-var controlled := false
-var automatic := false
-var target := Vector3.ZERO
-var wait_time := 0.0
+
+const Model = preload("res://guest_model.gd")
+const Estate = preload("res://estate.gd")
+const HABITS := ["talk","inspect","idle","drink"]
+var body := Model.new()
+var pid: int
+var role: String
+var preference: String
+var seat := -1
+var points := PackedVector2Array()
+var cursor := 0
+var rest := 0.0
 var phase := 0.0
-var body: Node3D
-var legs: Array[Node3D] = []
+var action := "idle"
+var room := ""
+var last_sample := Vector2.ZERO
+var stuck := 0.0
 var rng := RandomNumberGenerator.new()
+var decision_time := 0.0
+var crowd_turn := Vector2.ZERO
+var think_in := 0.0
+var reached := 0
+var retries := 0
+var restricted: bool
+var place: Vector2:
+	get: return Vector2(position.x,position.z)
 
-func setup(color: Color, player: bool) -> void:
-	controlled = player
-	rng.randomize()
-	var collision := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.28
-	capsule.height = 1.65
-	collision.shape = capsule
-	collision.position.y = 0.825
-	add_child(collision)
-	body = Node3D.new()
+func setup(id:int, kind:String, seed_value:int) -> void:
+	pid = id
+	role = kind
+	restricted = kind in ["guest","vip"]
+	rng.seed = seed_value + id*719
+	preference = HABITS[rng.randi_range(0,3)]
+	if role=="guard": preference = "idle"
+	if role=="staff": preference = "drink"
+	collision_layer = 2
+	collision_mask = 3 | (4 if restricted else 0)
+	motion_mode = MOTION_MODE_FLOATING
+	var shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = .31
+	cap.height = 1.77
+	shape.position.y = .89
+	shape.shape = cap
+	add_child(shape)
 	add_child(body)
-	part(Vector3(0,1.05,0), Vector3(0.52,0.65,0.32), color, body)
-	part(Vector3(0,1.53,0), Vector3(0.32,0.32,0.32), Color(0.76,0.58,0.43), body)
-	for side in [-1,1]:
-		var pivot := Node3D.new()
-		pivot.position = Vector3(side*0.14,0.72,0)
-		body.add_child(pivot)
-		part(Vector3(0,-0.32,0), Vector3(0.21,0.64,0.23), Color(0.13,0.15,0.19), pivot)
-		legs.append(pivot)
-		part(Vector3(side*0.34,1.02,0), Vector3(0.16,0.55,0.19), color, body)
-	choose_target()
+	body.setup(id+seed_value%17,role)
+	body.rotation.y = rng.randf_range(-PI,PI)
+	rest = rng.randf_range(.1,2.4)
+	phase = rng.randf()*TAU
 
-func part(pos: Vector3, size: Vector3, color: Color, parent: Node3D) -> void:
-	var m := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	m.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	m.material_override = mat
-	m.position = pos
-	parent.add_child(m)
+func release(house: Estate) -> void:
+	if seat>=0:
+		house.seats[seat].owner = -1
+	seat = -1
+	points.clear()
+	rest = 0
+	cursor = 0
+	stuck = 0
+	think_in = 0
+	crowd_turn = Vector2.ZERO
 
-func choose_target() -> void:
-	target = Vector3(rng.randf_range(-10,10),0,rng.randf_range(-7,7))
-	wait_time = rng.randf_range(0.5,2.5)
+func choose(house: Estate) -> void:
+	var pick := -1
+	var best := -1.0
+	for i in house.seats.size():
+		var s := house.seats[i]
+		var pt: Vector2 = s.p
+		if s.owner!=-1 or (restricted and house.zone(pt)=="Архив"): continue
+		var distance := place.distance_to(pt)
+		if distance<1.6: continue
+		var score := rng.randf() / (1.0+distance*.029)
+		if s.action==preference and rng.randf()<.24: score *= 1.55
+		if not restricted and house.zone(pt)=="Архив": score *= 1.4
+		if score>best:
+			pick = i
+			best = score
+	if pick>=0:
+		points = house.route(place,house.seats[pick].p,restricted)
+	if points.is_empty():
+		rest = .7
+		return
+	seat = pick
+	house.seats[pick].owner = pid
+	cursor = 0
+	last_sample = place
+	stuck = 0.0
 
-func tick(delta: float, input_dir: Vector3) -> void:
-	var desired := input_dir
-	if not controlled or automatic:
-		if wait_time > 0:
-			wait_time -= delta
-			desired = Vector3.ZERO
+func steer(house:Estate, people:Array, delta:float) -> Vector2:
+	decision_time += delta
+	if rest>0:
+		rest -= delta
+		if seat>=0:
+			var s := house.seats[seat]
+			turn(s.face-place,delta)
+			action = s.action
+			if action=="talk":
+				action = "idle"
+				for other in people:
+					if other.pid!=pid and other.seat>=0 and other.rest>0 and house.seats[other.seat].face==s.face:
+						action = "listen" if (int(decision_time/2.3)+pid)%2 else "talk"
+						break
 		else:
-			var offset := target-position
-			offset.y = 0
-			if offset.length() < 0.5:
-				choose_target()
-				desired = Vector3.ZERO
-			else:
-				desired = offset.normalized()
-	if desired.length() > 0.1:
-		var angle := atan2(-desired.x,-desired.z)
-		body.rotation.y = rotate_toward(body.rotation.y,angle,delta*3.0)
-		var forward := -body.transform.basis.z
-		desired = forward * maxf(0.0,forward.dot(desired.normalized()))
-	velocity.x = move_toward(velocity.x,desired.x*1.65,delta*4.0)
-	velocity.z = move_toward(velocity.z,desired.z*1.65,delta*4.0)
-	velocity.y = -0.5
+			action = "idle"
+		if rest<=0: release(house)
+		return Vector2.ZERO
+	if seat<0: choose(house)
+	if seat<0: return Vector2.ZERO
+	while cursor<points.size() and place.distance_to(points[cursor])<(.56 if cursor==points.size()-1 else .32):
+		cursor+=1
+	if cursor>=points.size():
+		rest = rng.randf_range(3.2,8.0)
+		reached += 1
+		action = "idle"
+		return Vector2.ZERO
+	stuck += delta
+	if place.distance_to(last_sample)>.55:
+		stuck = 0
+		last_sample = place
+	if stuck>2.8:
+		if OS.get_cmdline_user_args().has("--trace"):
+			print(pid," ",place," → ",points[cursor])
+		retries += 1
+		release(house)
+		rest = rng.randf_range(.2,.8)
+		action = "idle"
+		return Vector2.ZERO
+	var aim := (points[cursor]-place).normalized()
+	if cursor<points.size()-1 and place.distance_to(points[cursor])<.9 and house.clear_segment(place,points[cursor+1],restricted):
+		cursor += 1
+		aim = (points[cursor]-place).normalized()
+	think_in -= delta
+	if think_in>0: return (aim+crowd_turn).normalized()
+	think_in = .066
+	var push := Vector2.ZERO
+	for other in people:
+		if other.pid==pid: continue
+		var gap:Vector2 = place-other.place
+		if gap.length_squared()>1.1: continue
+		var near := 1.05-gap.length()
+		if near>0:
+			push += gap.normalized()*near*1.8
+			if gap.dot(aim)<-.24: push+=Vector2(-aim.y,aim.x)*near*2.35
+	action = "walk"
+	crowd_turn = push
+	return (aim+push).normalized()
+
+func turn(d:Vector2,delta:float) -> void:
+	if d.length_squared()>.001:
+		body.rotation.y = rotate_toward(body.rotation.y,atan2(-d.x,-d.y),delta*3.9)
+
+# Shared by manual control, temporary autopilot and NPCs.
+func step(d:Vector2,delta:float) -> void:
+	turn(d,delta)
+	var nose := -body.transform.basis.z
+	var heading := nose.dot(Vector3(d.x,0,d.y))
+	var target := nose*1.65*maxf(0,heading)
+	if heading<.75:
+		velocity = velocity.move_toward(Vector3.ZERO,delta*3.0)
+	if seat>=0 and cursor<points.size() and place.distance_to(points[cursor])<.85:
+		target *= .61
+	velocity = velocity.move_toward(target,4.7*delta)
 	move_and_slide()
-	phase += Vector2(velocity.x,velocity.z).length()*delta*6.0
-	for i in range(legs.size()):
-		legs[i].rotation.x = sin(phase+i*PI)*0.45*minf(1.0,Vector2(velocity.x,velocity.z).length())
+	var pace := get_real_velocity().length()
+	phase += pace*delta*5.25
+	body.animate(phase,pace,action,delta)
