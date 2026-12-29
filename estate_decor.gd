@@ -1,4 +1,5 @@
 extends RefCounted
+const Detail = preload("res://estate_detail.gd")
 
 # Everything except the small number of local lights and room signs joins
 # the estate's shared batches. Dimensions and anchors are in metres.
@@ -25,6 +26,7 @@ static func lamp(h,at:Vector3,tint:String,energy:float,radius:float) -> void:
 	h.add_child(l)
 
 static func panel(h,p:Vector3,w:float,angle:float,art:String) -> void:
+	Detail.frame(h,p,w,angle,art=="sky")
 	var f := Vector3.BACK.rotated(Vector3.UP,angle)
 	var right := Vector3.RIGHT.rotated(Vector3.UP,angle)
 	h.box(p,Vector3(w,3.15,.095),h.BRASS,angle)
@@ -39,13 +41,6 @@ static func panel(h,p:Vector3,w:float,angle:float,art:String) -> void:
 	else:
 		h.box(p-Vector3.UP*1.73+f*.068,Vector3(.46,.104,.047),h.BRASS,angle)
 
-static func pendant(h,x:float,z:float) -> void:
-	for row in [[4.92,1.8,.12,h.WALNUT],[4.85,1.62,.036,h.BRASS],[4.66,.08,.56,h.BRASS],[4.52,1.17,.085,h.BRASS],[4.39,.96,.2,h.GLOW],[4.255,.82,.075,h.BRASS],[4.14,.64,.19,h.GLOW],[4.01,.44,.07,h.BRASS],[3.93,.19,.12,h.GLOW]]:
-		drum(h,Vector3(x,row[0],z),row[1],row[2],row[3])
-	for i in 12:
-		var r := TAU*i/12
-		h.box(Vector3(x+.49*sin(r),4.39,z+.49*cos(r)),Vector3(.04,.21,.046),h.BRASS,r)
-
 static func palm(h,x:float,z:float,sz:=1.0) -> void:
 	var base := Vector3(x,0,z)
 	shade(h,x,z,1.66*sz,1.55*sz)
@@ -53,20 +48,19 @@ static func palm(h,x:float,z:float,sz:=1.0) -> void:
 	drum(h,base+Vector3.UP*.43*sz,.74*sz,.86*sz,"malachite","vase")
 	for y in [.08,.66,.85]:
 		drum(h,base+Vector3.UP*y*sz,(.55+y*.25)*sz,.059*sz,h.BRASS)
-	for i in 15:
+	for i in 24:
 		var spin := i*2.4+x+z
-		var tilt := .28+.2*(i%6)
-		var length := (1.66-.13*(i%6))*sz
+		var tilt := .055+.134*(i%6)
+		var length := (2.03-.186*(i%6))*sz
 		var rot := Basis(Vector3.UP,spin)*Basis(Vector3.RIGHT,tilt)
 		var p := base+Vector3.UP*.78*sz
-		var axis := rot.y
-		h.instance(p+axis*length*.52,Vector3(.023*sz,length,.02*sz),GREEN[i%4],rot)
-		h.instance(p+axis*length*.74,Vector3(.30*sz,length*.85,.09*sz),GREEN[i%4],rot,"leaf")
+		h.instance(p,Vector3(.346*sz,length,.73*sz),GREEN[i%4],rot,"blade")
 
 static func portal(h,x:float,z:float,width:float,title:String,side:=false) -> void:
 	var angle := PI*.5 if side else 0.
 	var along := Vector3.RIGHT.rotated(Vector3.UP,angle)
 	var p := Vector3(x,0,z)
+	Detail.arch(h,p,width,angle)
 	h.box(p+Vector3.UP*4,Vector3(width,2,.29),h.INK,angle)
 	h.solid(p+Vector3.UP*4,Vector3(.29,2,width) if side else Vector3(width,2,.29),8)
 	for s in [-1,1]:
@@ -210,10 +204,8 @@ static func setup(h) -> void:
 		h.salon(s*3.81,13.66)
 		for i in 2:
 			h.box(Vector3(s*9.5,.008+i*.005,13),Vector3(5.52-i*.083,.004,6.76-i*.083),h.BRASS if i==0 else "runner")
-		pendant(h,9.5*s,13)
-		pendant(h,3.47*s,13)
-		for z in [-6,-2,2,6]:
-			h.box(Vector3(s*12.748,.59,z),Vector3(.075,.57,3.6),"mahogany")
+		Detail.pendant(h,9.5*s,13)
+		Detail.pendant(h,3.47*s,13)
 		for z in [-5.62,5.62]:
 			panel(h,Vector3(s*5.765,2.77,z),3.53,-s*PI/2,"vista")
 			panel(h,Vector3(s*6.235,2.77,z),3.53,s*PI/2,"vista")

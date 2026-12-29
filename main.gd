@@ -21,6 +21,7 @@ var zoom := 4.0
 var orbit := 0.0
 var looking := false
 var house := Estate.new()
+var lighting := preload("res://illumination.gd").new()
 var run := Training.new()
 var people: Array[Actor] = []
 var player: Actor
@@ -68,6 +69,8 @@ func _ready() -> void:
 			addresses.append(ip)
 	add_child(house)
 	house.setup()
+	add_child(lighting)
+	lighting.setup(house)
 	add_child(camera)
 	camera.near = .055
 	camera.current = true
@@ -87,7 +90,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.3.0 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.3.1 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -100,9 +103,7 @@ func setting(key:String,value) -> void:
 func apply_preferences() -> void:
 	var quality:int = settings.quality
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
-	for item in house.get_children():
-		if item is DirectionalLight3D: item.shadow_enabled = quality>0
-		if item is OmniLight3D: item.visible = quality>0
+	lighting.quality(quality)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,settings.volume*.01)))
 	if DisplayServer.get_name()!="headless":
 		var full := get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
@@ -468,6 +469,7 @@ func movement() -> Vector2:
 	return Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
 
 func _physics_process(delta:float) -> void:
+	if front.page=="salon": return
 	if screen=="front":
 		for a in people:
 			a.step(a.steer(house,people,delta),delta)
@@ -529,7 +531,8 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 func _process(delta:float) -> void:
 	if duel.phase!="idle": tick_duel(delta)
 	if screen=="front":
-		menu_camera(delta)
+		if front.page=="salon": front.salon.update(self,delta)
+		else: menu_camera(delta)
 		return
 	network_tick(delta)
 	if screen=="front": return

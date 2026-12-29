@@ -1,34 +1,59 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-// The mesh stores fabric type in UV.x, with local coordinates to keep the weave
-// attached to the animated body. Fade each fine band below its pixel footprint.
+// The mesh packs a material selector in UV.x. Work in joint-local coordinates
+// so stripes stay sewn to each sleeve as the figure turns.
 varying vec3 local_point;
 void vertex() {
 	local_point = VERTEX;
 }
-float thread(float p) {
-	float footprint = max(fwidth(p),0.002);
-	float d = abs(fract(p+0.5)-0.5);
-	return (1.0-smoothstep(0.025,0.07+footprint*0.55,d))*(1.0-smoothstep(0.15,0.62,footprint));
+
+float silk_thread(float coord, float width) {
+	float px = max(.001, fwidth(coord));
+	float d = abs(fract(coord+.5)-.5);
+	return (1.-smoothstep(width-px*.46,width+px*.46,d))*(1.-smoothstep(.15,.55,px));
 }
 void fragment() {
 	vec3 base = COLOR.rgb;
-	ROUGHNESS = 0.75;
-	if (UV.x>2.5) {
-		ROUGHNESS = 0.32;
-		METALLIC = 0.26;
-	} else if (UV.x>0.5) {
-		vec2 cloth = vec2(local_point.x+local_point.z*.47,local_point.y);
-		float twill = thread((cloth.y+cloth.x)*137.0);
-		float stripe = thread(cloth.x*24.0);
-		float brocade = thread((cloth.x+cloth.y)*8.0)+thread((cloth.x-cloth.y)*8.0);
-		float detail = UV.x>1.5 ? brocade*.13 : stripe*.21;
-		base *= 0.975 + detail + twill*.07;
-		base += vec3(.12,.10,.07)*detail;
-		ROUGHNESS = UV.x>1.5 ? .47 : .63;
-		RIM = .12;
-		RIM_TINT = .65;
+	float m = UV.x;
+	float fresnel = 1.-max(0.,dot(NORMAL,VIEW));
+	float sheen = fresnel*fresnel;
+	ROUGHNESS = .59;
+	SPECULAR = .27;
+	if (m < .5) {
+		// Subtle warm bounce for exposed skin.
+		EMISSION = base*vec3(.055,.032,.022);
+	} else if (abs(m-3.)<.4) {
+		ROUGHNESS = .24;
+		METALLIC = .44;
+		SPECULAR = .76;
+		EMISSION = base*(.08 + sheen*.24);
+	} else if (m>6.5) {
+		// Pearl, glass and polished leather.
+		ROUGHNESS = m>7.5 ? .31 : .19;
+		SPECULAR = .7;
+		base += sheen*(m>7.5 ? .045 : .13);
+	} else {
+		vec2 p = vec2(local_point.x+.39*local_point.z,local_point.y);
+		float weave = silk_thread((p.x+p.y)*114.,.16);
+		float glint = 0.;
+		if (m<1.5) {
+			glint = silk_thread(p.x*24.,.042)*.16;
+		} else if (m<2.5) {
+			// A gold-threaded diamond lattice over jewel-toned silk.
+			float diagonal = silk_thread((p.x+p.y*.76)*9.,.028);
+			float crossgrain = silk_thread((p.x-p.y*.76)*9.,.028);
+			glint = (diagonal+crossgrain)*.16;
+		} else if (m<4.5) {
+			glint = silk_thread(p.x*14.,.041)*.14+silk_thread(p.y*14.,.04)*.115;
+		} else if (m<5.5) {
+			float ribs = abs(fract(p.x*8.+.5)-.5);
+			glint = .24*silk_thread(p.y*11.+ribs,.045);
+		}
+		float dress = float(m==2. || m>4.5);
+		base = mix(base,vec3(.97,.79,.53),glint*.65) + base*(weave*.052 + sheen*(.10+.26*dress));
+		ROUGHNESS = .65 - .24*dress;
+		SPECULAR = .28 + .11*dress;
 	}
 	ALBEDO = base;
 }

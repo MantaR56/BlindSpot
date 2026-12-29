@@ -6,6 +6,7 @@ uniform vec3 dye : source_color;
 uniform int kind = 0;
 varying vec3 world;
 varying vec3 axis;
+varying vec2 span;
 
 float hash(vec2 p) {
 	vec3 v = fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
@@ -26,6 +27,7 @@ float stroke(float t,float w) {
 void vertex() {
 	world = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	axis = normalize((MODEL_NORMAL_MATRIX*NORMAL));
+	span = vec2(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[2].xyz));
 }
 void fragment() {
 	vec2 p = world.xz;
@@ -48,22 +50,43 @@ void fragment() {
 		c *= 1.-.40*stroke(min(edge.x,edge.y*.2),.004);
 		r=.35+grain*.16;
 	} else if (kind==1) {
-		// Woven runner with offset four-petal medallions and a braid.
-		vec2 st=p*2.15;
-		st = vec2(st.x+st.y,st.x-st.y)*.5;
-		vec2 tile=fract(st)-.5;
-		float dist=abs(tile.x)+abs(tile.y);
-		float seams=stroke(dist-.5,.015);
-		float petals=stroke(length(abs(tile)-vec2(.13))-.132,.014);
-		float brocade=stroke(dist-.105,.035);
-		c*= .94 + .075*hash(floor(p*320.));
-		c=mix(c,gold,.12*seams+.17*petals+.23*brocade);
-		vec2 edge=min(UV,vec2(1.)-UV);
-		float border=min(edge.x*8.,edge.y*11.);
-		float twist=.022*sin((p.x+p.y)*31.);
-		float band=stroke(border-.12,.015)+stroke(abs(border-.23)-abs(twist),.011)+stroke(border-.33,.008);
-		c=mix(c,gold,min(1.,band)*.73);
-		r=.95;
+		// Tufted velvet medallions. Border widths use metres on all five carpets.
+		vec2 local=(UV-.5)*span;
+		vec2 edge=min(UV,vec2(1.)-UV)*span;
+		float border=min(edge.x,edge.y);
+		float u=edge.x<edge.y ? local.y:local.x;
+		float thread=hash(floor(p*310.));
+		float warp=noise2(p*vec2(8.,89.));
+		vec2 tile=fract((local+.56)/1.12)-.5;
+		float a=atan(tile.y,tile.x);
+		float radial=length(tile);
+		float petal=.123+.148*abs(sin(a*4.));
+		float f=stroke(radial-petal,.006)+stroke(radial-petal*.79,.008)*.61;
+		float braid=stroke(abs(tile.x)+abs(tile.y)-.5,.008);
+		float loop=stroke(length(abs(tile)-.31)-.168,.008);
+		float diamond=stroke(abs(abs(tile.x)+abs(tile.y)-.442),.004);
+		float rosette=stroke(radial-.051,.007)+stroke(radial,.027);
+		float i=step(.274,radial)*.12;
+		c*=.77+i+.144*thread+.112*warp+.093*noise2(p*2.);
+		c=mix(c,gold,.159*f+.131*braid+.074*loop+.207*rosette+.09*diamond);
+		float guard=stroke(border-.07,.014)+stroke(border-.12,.006)+stroke(border-.403,.009)+stroke(border-.449,.019);
+		float band=stroke(border-.262,.096);
+		float inset=abs(fract(u*3.1)-.5)*.24+abs(border-.262);
+		float knot=stroke(inset-.09,.009)+stroke(inset-.041,.014);
+		float vine=stroke(abs(border-.262)-.082*abs(sin(u*9.739)),.009);
+		c=mix(c,vec3(.11,.03,.095),.61*band);
+		c=mix(c,gold,min(.86,.64*guard+(.48*knot+.42*vine)*band));
+		float medallion=length(local);
+		if(medallion<1.38){
+			a=atan(local.y,local.x);
+			float ray=abs(cos(a*8.));
+			float peak=abs(sin(a*16.));
+			float rings=stroke(medallion-1.22,.013)+stroke(medallion-1.18,.007)+stroke(medallion-.42,.018);
+			float plume=stroke(medallion-.6-ray*.46,.014)+stroke(medallion-.543-ray*.43,.01);
+			float crest=stroke(medallion-.176-peak*.15,.012)+stroke(medallion,.107);
+			c=mix(c,gold,.42*rings+.4*plume+.39*crest);
+		}
+		r=.9;
 	} else if (kind==2) {
 		// Overlapping scalloped fans on silk wallpaper.
 		float x=abs(axis.x)>.5 ? world.z:world.x;
@@ -75,7 +98,9 @@ void fragment() {
 		float rays = abs(sin(atan(q.y,q.x)*8.));
 		float petal=stroke(radial-.328,.009)+stroke(radial-.29,.006);
 		petal+=stroke(rays,.10)*smoothstep(.06,.12,radial)*(1.-smoothstep(.26,.28,radial));
-		c*=.86+noise2(st*16.)*.08+smoothstep(.03,1.3,world.y)*.14;
+		float gradient=clamp(min(world.y-1.03,4.58-world.y),0.,1.);
+		c*=.58+noise2(st*16.)*.08+gradient*.39;
+		shine=.14;
 		c=mix(c,gold,petal*.17+stroke(radial,.038)*.32);
 		r=.7;
 	} else if (kind==3) {
@@ -86,7 +111,13 @@ void fragment() {
 		c=mix(c,gold,.29*(1.-smoothstep(.0,.13,vein))+.13*(1.-smoothstep(.05,.46,vein)));
 		vec2 tile=.5-abs(fract(p*.68)-.5);
 		c=mix(c,gold,stroke(min(tile.x,tile.y),.004)*.85);
-		r=.27;
+		vec3 reflection=reflect(normalize(world-CAMERA_POSITION_WORLD),axis);
+		vec2 ceil=p+reflection.xz*4.3/max(.09,reflection.y);
+		vec2 repeat_lights=fract(ceil/vec2(5.,5.42)+.5)-.5;
+		float blur=1.-smoothstep(.0,.276,length(repeat_lights));
+		c+=gold*.149*blur*pow(1.-abs(reflection.y),.56);
+		c+=gold*.09*stroke(abs(reflection.x)-.76,.11);
+		r=.231;
 	} else if (kind==4) {
 		// Quarter-sawn wood on fixtures.
 		vec2 st=vec2(world.x+world.z,world.y);
@@ -101,13 +132,37 @@ void fragment() {
 		c+=vec3(.06,.15,.13)*ring;
 		shine=.18;
 		r=.16;
-	} else {
+	} else if (kind==6) {
 		// Moving highlights run downward at staggered phases.
 		float flow=(world.y+TIME*1.21)*7.;
 		float glint=noise2(vec2((world.x-world.z)*26.,flow));
 		c=mix(c,vec3(.74,1.,1.),smoothstep(.52,.96,glint));
 		shine=.21;
 		r=.13;
+	} else if(kind==7) {
+		// Star-patterned painted ceiling in the recessed bays.
+		vec2 tile=fract(p*.86)-.5;
+		float t=length(tile);
+		float d=abs(tile.x)+abs(tile.y);
+		float a=atan(tile.y,tile.x);
+		float rosette=stroke(t-.066-.074*abs(sin(a*4.)),.009)+stroke(t,.035);
+		float braid=stroke(d-.5,.007)+stroke(d-.449,.003);
+		c=mix(c,gold,.15*rosette+.073*braid);
+		shine=.53;
+		r=.83;
+	} else {
+		// Raised panel wainscoting. Strips remain aligned around door bays.
+		float x=abs(axis.x)>.5 ? world.z:world.x;
+		float y=world.y;
+		float d=min((.5-abs(fract(x*.83)-.5))/.83,.408-abs(y-.58));
+		float edge=smoothstep(.011,.02,d)-smoothstep(.039,.071,d);
+		float bevel=smoothstep(.094,.103,d)-smoothstep(.104,.145,d);
+		float warp=noise2(vec2(x*3.6,y*6.));
+		float grain=noise2(vec2(x*109.+warp*2.7,y*2.7));
+		c*=.45+.22*warp+.25*grain+.39*edge+.41*bevel;
+		c=mix(c,gold,.46*stroke(d-.073,.007));
+		shine=.091;
+		r=.35;
 	}
 	ALBEDO = c;
 	ROUGHNESS = r;

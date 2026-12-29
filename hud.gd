@@ -165,7 +165,7 @@ func _draw() -> void:
 	draw_rect(Rect2(24,22,307,196),PANEL)
 	draw_rect(Rect2(24,22,3,196),GOLD)
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
-	line_at(237,53,"ШПИОН" if sim.in_match() else "0.3.0",MUTED,13)
+	line_at(237,53,"ШПИОН" if sim.in_match() else "0.3.1",MUTED,13)
 	line_at(43,84,"Приём   /   "+sim.player.room,LIGHT,18)
 	draw_line(Vector2(43,99),Vector2(310,99),Color("ffffff33"))
 	for i in 3:

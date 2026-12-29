@@ -7,8 +7,10 @@ var batches := {}
 var batch_shapes := {}
 const FABRIC = preload("res://estate_fabric.gdshader")
 const PANORAMA = preload("res://estate_panoramas.gdshader")
+const DETAIL = preload("res://estate_detail.gd")
 const DECOR = preload("res://estate_decor.gd")
 const SURFACES := {
+	"ceiling":[7,"152238"], "panels":[8,"4b2019"],
 	"oak": [0,"9f6442"], "runner": [1,"751934"], "silk": [2,"155054"],
 	"blue_silk":[2,"14344e"], "wine_silk":[2,"612538"], "malachite":[3,"134141"],
 	"stone":[3,"dbc5a3"], "mahogany":[4,"642e21"], "water":[5,"0c7379"], "stream":[6,"49b8b9"]
@@ -46,6 +48,10 @@ func solid(at: Vector3, size: Vector3, layer := 1) -> void:
 		walls.append(Rect2(at.x-size.x/2,at.z-size.z/2,size.x,size.z))
 
 func finish_material(dye:String) -> Material:
+	if dye==BRASS:
+		return DETAIL.trim(0)
+	if dye in DETAIL.GLASS:
+		return DETAIL.trim(1+DETAIL.GLASS.find(dye))
 	if dye=="shade":
 		var shade := ShaderMaterial.new()
 		shade.shader = preload("res://estate_shade.gdshader")
@@ -64,9 +70,7 @@ func finish_material(dye:String) -> Material:
 	mat.albedo_color = Color(dye)
 	if dye==GLOW:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	if dye==BRASS:
-		mat.metallic = .34
-		mat.roughness = .28
+
 	return mat
 
 func bake() -> void:
@@ -86,6 +90,10 @@ func bake() -> void:
 				var shadow := PlaneMesh.new()
 				shadow.size = Vector2.ONE
 				m.mesh = shadow
+			"blade":
+				m.mesh = DETAIL.blade()
+			"drape":
+				m.mesh = DETAIL.drape()
 			"leaf":
 				var leaf := SphereMesh.new()
 				leaf.radial_segments = 6
@@ -93,11 +101,11 @@ func bake() -> void:
 				leaf.height = 1.
 				m.mesh = leaf
 			_: m.mesh = BoxMesh.new()
-		m.mesh.material = finish_material(key.get_slice("|",0))
 		m.instance_count = batches[key].size()
 		for i in m.instance_count:
 			m.set_instance_transform(i,batches[key][i])
 		var draw := MultiMeshInstance3D.new()
+		draw.material_override = finish_material(key.get_slice("|",0))
 		draw.multimesh = m
 		draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(draw)
@@ -107,6 +115,10 @@ func bake() -> void:
 func wall(x: float,z: float,w: float,d: float,paint:="silk") -> void:
 	solid(Vector3(x,2.5,z),Vector3(w,5,d))
 	box(Vector3(x,2.5,z),Vector3(w,5,d),paint)
+	box(Vector3(x,.575,z),Vector3(w+.032,.92,d+.032),"panels")
+	box(Vector3(x,4.748,z),Vector3(w+.153,.227,d+.153),"mahogany")
+	box(Vector3(x,4.62,z),Vector3(w+.181,.032,d+.181),"cove")
+	box(Vector3(x,4.909,z),Vector3(w+.241,.117,d+.241),BRASS)
 	for y in [.12,1.05,4.55]:
 		box(Vector3(x,y,z),Vector3(w+.065,.12,d+.065),WALNUT)
 		box(Vector3(x,y+.075,z),Vector3(w+.08,.033,d+.08),BRASS)
@@ -148,7 +160,7 @@ func setup() -> void:
 	sun.directional_shadow_max_distance = 36
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
-	box(Vector3(0,5.1,4),Vector3(28,.2,27),INK)
+	box(Vector3(0,5.1,4),Vector3(28,.2,27),"ceiling")
 	box(Vector3(0,-.05,0),Vector3(26,.1,18),"oak")
 	box(Vector3(0,-.05,13),Vector3(26,.1,8),"malachite")
 	for x in [-9.5,0,9.5]:
@@ -156,7 +168,7 @@ func setup() -> void:
 		for i in 4:
 			box(Vector3(x,.002+i*.003,0),Vector3(width-i*.13,.004,14-i*.13),[WALNUT,BRASS,"822c3c","runner"][i])
 		for z in [-5,0,5]:
-			DECOR.pendant(self,x,z)
+			DETAIL.pendant(self,x,z)
 	wall(0,-9,26,.22)
 	for s in [-1,1]:
 		wall(s*13,0,.24,18)
@@ -214,6 +226,10 @@ func setup() -> void:
 	exhibit.rotation.z = 1.08
 	var gold := StandardMaterial3D.new()
 	gold.albedo_color = Color("ffc35e")
+	gold.metallic = .23
+	gold.roughness = .21
+	gold.emission_enabled = true
+	gold.emission = Color("452006")
 	exhibit.material_override = gold
 	add_child(exhibit)
 	for i in 7:
@@ -239,6 +255,7 @@ func setup() -> void:
 		if x<6:
 			spot(Vector2(x,-7.95),Vector2(x,0),"idle")
 	DECOR.setup(self)
+	DETAIL.setup(self)
 	bake()
 	for restricted in [false,true]:
 		var grid := AStarGrid2D.new()

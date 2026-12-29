@@ -10,11 +10,13 @@ const MINT := Color("8ee1c2")
 const CORAL := Color("ff9c86")
 const RULE := Color("f6cb8052")
 const HOME := ["Тренировка","Создать лобби","Войти в лобби","Стать зрителем","Настройки","Выход"]
-const HINTS := ["Выполни три задания среди гостей особняка.","Играй за шпиона и пригласи снайпера по сети.","Найди шпиона с позиции снайпера.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру."]
+const HINTS := ["Выполни три задания среди гостей особняка.","Играй за шпиона и пригласи снайпера по сети.","Найди шпиона с позиции снайпера.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
 const PREFS := ["npc","quality","sensitivity","volume","fullscreen"]
 const RULES := ["npc","minutes","attempts","spectators"]
 const LABELS := {"npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Громкость","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
 var game
+const ORDER := [0,1,2,3,6,4,5]
+var salon := preload("res://salon.gd").new()
 var page := "home"
 var selection := 0
 var address := LineEdit.new()
@@ -67,6 +69,7 @@ func show_lobby() -> void:
 	_switch("lobby")
 
 func _switch(next:String, focus:int=0) -> void:
+	if page=="salon": salon.close(game)
 	page = next
 	selection = focus
 	notice = ""
@@ -100,7 +103,9 @@ func middle() -> Vector2:
 
 func count() -> int:
 	match page:
-		"home","settings": return 6
+		"home": return ORDER.size()
+		"salon": return 5
+		"settings": return 6
 		"lobby":
 			if game.duel.phase=="connecting": return 1
 			if game.duel.is_host and not game.addresses.is_empty(): return 7
@@ -110,7 +115,10 @@ func count() -> int:
 func rect(i:int) -> Rect2:
 	var o := left()
 	match page:
-		"home": return Rect2(o+Vector2(0,229+55*i+(12 if i>=4 else 0)),Vector2(394,49))
+		"home":
+			var row := ORDER.find(i)
+			return Rect2(o+Vector2(0,222+51*row+(11 if row>=4 else 0)),Vector2(394,47))
+		"salon": return Rect2(o+Vector2(0,241+65*i+(25 if i==4 else 0)),Vector2(406,54))
 		"settings": return Rect2(o+Vector2(0,230+58*i+(18 if i==5 else 0)),Vector2(440,52))
 		"join","watch": return Rect2(o+Vector2(0,407+59*i),Vector2(394,50))
 		"exit": return Rect2(o+Vector2(0,331+61*i),Vector2(394,52))
@@ -124,7 +132,7 @@ func rect(i:int) -> Rect2:
 	return Rect2()
 
 func adjustable(i:int) -> bool:
-	return (page=="settings" and i<5) or (page=="lobby" and i>0 and i<=4)
+	return (page=="salon" and i<4) or (page=="settings" and i<5) or (page=="lobby" and i>0 and i<=4)
 
 func change(key:String, current:int, step:int) -> int:
 	match key:
@@ -149,6 +157,18 @@ func activate(index:int, step:int=1) -> void:
 				3: _switch("watch")
 				4: _switch("settings")
 				5: _switch("exit")
+				6:
+					_switch("salon")
+					salon.open(game)
+		"salon":
+			match index:
+				0: salon.choose(game,step)
+				1:
+					salon.action = posmod(salon.action+step,salon.ACTIONS.size())
+					salon.time = 0.0
+				2: salon.zoom(step)
+				3: salon.spin += step*PI/6
+				4: back()
 		"settings":
 			if index==5:
 				_switch("home",4)
@@ -193,6 +213,7 @@ func activate(index:int, step:int=1) -> void:
 func back() -> void:
 	match page:
 		"home": _switch("exit")
+		"salon": _switch("home",6)
 		"exit": _switch("home",5)
 		"settings": _switch("home",4)
 		"join","watch": activate(1)
@@ -200,6 +221,13 @@ func back() -> void:
 
 func _input(e:InputEvent) -> void:
 	if not game or not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed: return
+	if page=="salon" and e.keycode in [KEY_SPACE,KEY_LEFT,KEY_RIGHT]:
+		get_viewport().set_input_as_handled()
+		if e.keycode==KEY_SPACE:
+			if not e.echo: activate(1)
+		else: activate(selection if selection<4 else 0,1 if e.keycode==KEY_RIGHT else -1)
+		queue_redraw()
+		return
 	if e.keycode==KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if not e.echo: back()
@@ -216,6 +244,7 @@ func _input(e:InputEvent) -> void:
 				var up:bool = e.keycode==KEY_UP or (e.keycode==KEY_TAB and e.shift_pressed)
 				if address.visible and ((selection==1 and not up) or (selection==0 and up)):
 					address.grab_focus()
+				elif page=="home": selection = ORDER[posmod(ORDER.find(selection)+(-1 if up else 1),ORDER.size())]
 				else: selection = posmod(selection+(-1 if up else 1),count())
 		KEY_LEFT,KEY_RIGHT:
 			if adjustable(selection) or (page=="lobby" and selection==6):
@@ -227,6 +256,17 @@ func _input(e:InputEvent) -> void:
 func _gui_input(e:InputEvent) -> void:
 	if not game or not is_visible_in_tree(): return
 	if not (e is InputEventMouseMotion or e is InputEventMouseButton): return
+	if page=="salon":
+		if e is InputEventMouseButton:
+			if e.button_index==MOUSE_BUTTON_LEFT:
+				salon.dragging = e.pressed and e.position.x>rect(0).end.x
+			if e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				salon.zoom(1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+				accept_event()
+				return
+		elif salon.dragging and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			salon.spin += e.relative.x*.011
+			return
 	if e is InputEventMouseButton and not e.pressed: return
 	mouse_default_cursor_shape = CURSOR_ARROW
 	for i in count():
@@ -239,7 +279,9 @@ func _gui_input(e:InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed:
 			accept_event()
 			if e.button_index==MOUSE_BUTTON_LEFT:
-				if page=="lobby" and i==6:
+				if page=="salon":
+					activate(i,-1 if e.position.x<box.get_center().x+93 else 1)
+				elif page=="lobby" and i==6:
 					var d:float = box.end.x-e.position.x
 					activate(i,0 if d>=52 else (-1 if d>=29 else 1))
 				else: activate(i,-1 if e.position.x<box.end.x-98 else 1)
@@ -312,6 +354,10 @@ func emblem(o:Vector2) -> void:
 func icon(center:Vector2, index:int, c:Color) -> void:
 	draw_set_transform(center)
 	match index:
+		6:
+			draw_circle(Vector2(0,-5),4,c,false,1.5,true)
+			draw_arc(Vector2(0,9),8,PI,TAU,20,c,1.6,true)
+			line(Vector2(-8,9),Vector2(8,9),c,1.5)
 		0:
 			draw_circle(Vector2.ZERO,9,c,false,1.6,true)
 			draw_circle(Vector2.ZERO,4,c,false,1.5,true)
@@ -442,8 +488,8 @@ func _draw() -> void:
 		lobby()
 		return
 	var o := left()
-	draw_rect(Rect2(Vector2.ZERO,size),Color("04121c32"))
-	draw_texture_rect(shadow,Rect2(0,0,(o.x+436)/.54,size.y),false)
+	if page!="salon": draw_rect(Rect2(Vector2.ZERO,size),Color("04121c32"))
+	draw_texture_rect(shadow,Rect2(0,0,(o.x+436)/(.64 if page=="salon" else .54),size.y),false)
 	for s in [-1,1]:
 		var edge := Vector2(26,26 if s==-1 else size.y-26)
 		line(edge,edge+Vector2(65,0),GOLD)
@@ -453,10 +499,14 @@ func _draw() -> void:
 		diamond(edge+Vector2(0,-132*s),3,GOLD)
 	line(Vector2(26,158),Vector2(26,size.y-158),RULE)
 	emblem(o+Vector2(197,81))
+	if page=="salon":
+		draw_salon(o)
+		return
 	if page=="home":
 		title(o+Vector2(0,142))
 		for i in HOME.size(): button(i,HOME[i],true)
-		line(o+Vector2(0,452),o+Vector2(394,452),RULE)
+		button(6,"Гости особняка",true)
+		line(o+Vector2(0,429),o+Vector2(394,429),RULE)
 		if notice.is_empty(): txt(o+Vector2(0,631),HINTS[selection],15,SOFT,449)
 	elif page=="settings":
 		txt(o+Vector2(0,192),"Настройки",42)
@@ -482,4 +532,24 @@ func _draw() -> void:
 	var keys := "↑ ↓    Выбор     ·     Enter    ОК     ·     Esc    Назад"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.3.0",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.3.1",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+
+func draw_salon(o:Vector2) -> void:
+	txt(o+Vector2(0,178),"Гости особняка",40)
+	var role:String = salon.ROLES.get(salon.index,"guest")
+	txt(o+Vector2(2,212),salon.TITLES[role],19,MINT)
+	var labels := ["Персонаж","Действие","Масштаб","Поворот"]
+	var values := ["%02d / %02d" % [salon.index+1,salon.LOOKS.size()],salon.LABELS[salon.action],"%d %%" % roundi(226/salon.distance),"%d°" % posmod(roundi(rad_to_deg(salon.spin)),360)]
+	for i in 4:
+		var b := rect(i)
+		var center := b.get_center()
+		var tone := INK if i==selection else GOLD
+		draw_rect(b,GOLD if i==selection else SEA)
+		draw_rect(b,RULE,false)
+		txt(Vector2(b.position.x+19,center.y+6),labels[i],18,INK if i==selection else SOFT)
+		for s in [-1,1]: arrow(center+Vector2(93+s*86,0),s,tone)
+		txt(center+Vector2(12,6),values[i],18,tone,162,HORIZONTAL_ALIGNMENT_CENTER)
+	button(4,"В главное меню")
+	line(o+Vector2(0,608),o+Vector2(406,608),RULE)
+	txt(o+Vector2(0,640),"ЛКМ или Q / E    Поворот     ·     Колесо    Масштаб",15,SOFT)
+	txt(o+Vector2(0,671),"Пробел    Действие     ·     Esc    Назад",15,SOFT)
