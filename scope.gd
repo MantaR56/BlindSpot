@@ -14,10 +14,12 @@ var velocity := 0.0
 var track := 3.0
 var height := 3.0
 var optics := false
-var magnification := 2.5
+var magnification := 1.0
 var outlines := Outlines.new()
 var aim := -1
 var marks := {}
+var cleared := {}
+var suspects := preload("res://suspects.gd").new()
 var numbers := []
 
 func number(id:int) -> int:
@@ -31,15 +33,18 @@ var tries := 0
 
 func setup(game) -> void:
 	outlines.setup(game)
+	suspects.setup(game)
 	start_view(game)
 
 func start_view(game) -> void:
+	game.camera.fov = BASE
 	recenter(game)
 	game.yaw -= .25
 	move(game,0,0)
 
 func close(game) -> void:
 	outlines.clear_all(game)
+	suspects.clear_all(game)
 	game.house.facade(game.camera,false)
 
 # Each side consists of 26 m of straight track and a 4 m radius quarter circle.
@@ -58,9 +63,6 @@ func facade(_game) -> String:
 func recenter(game) -> void:
 	game.yaw = PI+turn()
 	game.pitch = -.16
-	optics = false
-	magnification = 2.5
-	game.camera.fov = BASE
 	move(game,0,0)
 	aim = -1
 	cancel()
@@ -83,19 +85,26 @@ func move(game,along:float,rise:float) -> void:
 func update(game,dt:float) -> void:
 	var plan := Input.is_physical_key_pressed(KEY_TAB)
 	if not game.paused and not plan:
-		var dx := int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
-		var dy := int(Input.is_physical_key_pressed(KEY_W))-int(Input.is_physical_key_pressed(KEY_S))
-		var speed := 14.0 if Input.is_physical_key_pressed(KEY_SHIFT) else (3.0 if optics else 7.5)
+		var keys = game.controls
+		var dx := int(keys.down(1))-int(keys.down(0))
+		var zoom := int(keys.down(2))-int(keys.down(3))
+		if zoom!=0:
+			var was := optics
+			magnification = clampf(magnification+zoom*dt*3.25,1.0,6.0)
+			optics = magnification>1.001
+			if was!=optics: game.audio.play("focus",1.0 if optics else .71)
+		var speed := 14.0 if keys.down(4) else (3.0 if optics else 7.5)
 		velocity = lerpf(velocity,dx*speed,1.0-exp(-14*dt))
-		move(game,dt*velocity,dt*dy*2.7)
+		move(game,dt*velocity,0)
 		var target := rad_to_deg(2*atan(tan(deg_to_rad(BASE*.5))/magnification)) if optics else BASE
 		game.camera.fov = lerpf(game.camera.fov,target,1-exp(-20*dt))
-		tick(game,dt,Input.is_physical_key_pressed(KEY_SPACE))
+		tick(game,dt,keys.down(7))
 	else:
 		velocity = 0.0
 		cancel()
 		aim = -1
 	outlines.sync(game,marks,aim)
+	suspects.sync(game,marks,cleared)
 
 func cancel() -> void:
 	elapsed = 0.0
@@ -104,25 +113,23 @@ func cancel() -> void:
 
 func handle(game,e:InputEvent) -> void:
 	if Input.is_physical_key_pressed(KEY_TAB): return
-	if e is InputEventKey and e.pressed and e.physical_keycode==KEY_R:
-		marks.clear()
-	if e is InputEventMouseButton and e.pressed:
-		match e.button_index:
-			MOUSE_BUTTON_LEFT:
-				aim = pick(game)
-				if aim>=0:
-					if marks.has(aim): marks.erase(aim)
-					else: marks[aim] = true
-			MOUSE_BUTTON_RIGHT: optics = not optics
-			MOUSE_BUTTON_MIDDLE: recenter(game)
-			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				if not optics and e.button_index==MOUSE_BUTTON_WHEEL_UP:
-					optics = true
-				elif optics:
-					magnification = clampf(magnification+(.5 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -.5),1,6)
-					if magnification<=1:
-						optics = false
-						magnification = 1.5
+	var code:int = game.controls.code(e)
+	if code==-MOUSE_BUTTON_WHEEL_UP: suspects.page(-1)
+	if code==-MOUSE_BUTTON_WHEEL_DOWN: suspects.page(1)
+	match game.controls.keys.find(code):
+		5,6:
+			aim = pick(game)
+			if aim<0: return
+			var highlight:bool = game.controls.keys[5]==code
+			var set_here := marks if highlight else cleared
+			var remove_here := cleared if highlight else marks
+			remove_here.erase(aim)
+			if set_here.has(aim): set_here.erase(aim)
+			else: set_here[aim] = true
+		8:
+			marks.clear()
+			cleared.clear()
+		9: recenter(game)
 
 func visible_at(game,p:Vector3) -> bool:
 	if not game.camera.is_position_in_frustum(p): return false
@@ -215,14 +222,15 @@ func draw(hud,game) -> void:
 	hud.draw_rect(Rect2(24,22,3,86),GOLD)
 	hud.line_at(44,49,"С Н А Й П Е Р      /      %.1f×" % (tan(deg_to_rad(BASE*.5))/tan(deg_to_rad(game.camera.fov*.5))),GOLD,14)
 	hud.line_at(44,87,facade(game),LIGHT,21)
+	var keys = game.controls
 	hud.draw_rect(Rect2(hud.size.x-260,22,236,74),INK)
 	hud.line_at(hud.size.x-242,51,"Попытки    %d / %d" % [game.duel.attempts_left,game.duel.config.attempts],MINT,17)
-	hud.line_at(hud.size.x-242,79,"Метки    %02d      R   Снять все" % marks.size(),GOLD,14)
+	hud.line_at(hud.size.x-242,79,keys.label(8)+"   Очистить отметки",GOLD,14)
 	for id in marks:
 		var head:Vector3 = game.people[id].position+Vector3.UP*(1.72 if game.people[id].seated else 2.08)
 		if not game.camera.is_position_in_frustum(head): continue
 		var pt:Vector2 = game.camera.unproject_position(head)
-		if pt.y<106 or pt.y>hud.size.y-90 or pt.distance_to(c)<44: continue
+		if (pt.x<232 and pt.y<525) or pt.y<106 or pt.y>hud.size.y-90 or pt.distance_to(c)<44: continue
 		hud.draw_circle(pt,13,INK)
 		hud.draw_arc(pt,13,0,TAU,32,GOLD,1,true)
 		hud.line_at(pt.x-8,pt.y+5,"%02d" % number(id),GOLD,13)
@@ -232,11 +240,10 @@ func draw(hud,game) -> void:
 	if notice>0:
 		hud.draw_rect(Rect2(c.x-200,102,400,40),INK)
 		hud.center(128,"Ошибка. Это был гость.",CORAL,16)
+	suspects.draw(hud,game)
 	if elapsed>0:
-		hud.prompts([["Пробел","Удерживай для обвинения"]],0,CORAL,elapsed/HOLD)
+		hud.prompts([[keys.label(7),"Удерживай для обвинения"]],0,CORAL,elapsed/HOLD)
 	elif aim>=0:
-		hud.prompts([["ПКМ","Обзор" if optics else "Оптика"],["ЛКМ","Снять метку" if marks.has(aim) else "Отметить"],["Пробел","Обвинить   ·   0,85 с"]])
-	elif optics:
-		hud.prompts([["A D","Фасад"],["Колесо","Зум"],["ПКМ","Обзор"],["Tab","План"]])
+		hud.prompts([[keys.label(5),"Снять метку" if marks.has(aim) else "Отметить"],[keys.label(6),"Вернуть" if cleared.has(aim) else "Вне подозрений"],[keys.label(7),"Обвинить"]])
 	else:
-		hud.prompts([["A D","Фасад"],["W S","Высота"],["ПКМ","Оптика"],["Tab","План"]])
+		hud.prompts([[keys.pair(0),"Фасад"],[keys.pair(2),"Зум"],["Tab","План"]])

@@ -17,6 +17,15 @@ func click(button:MouseButton) -> void:
 	event.button_index = button
 	game.scope.handle(game,event)
 
+func key(k:Key,on:bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = k
+	event.keycode = k
+	event.pressed = on
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	await process_frame
+
 func test() -> void:
 	root.add_child(game)
 	game.start_training()
@@ -28,6 +37,7 @@ func test() -> void:
 	var s = game.scope
 	var cam = game.camera
 	var layers:int = cam.cull_mask
+	game.controls.keys = game.controls.DEFAULTS.duplicate()
 	s.setup(game)
 	var start:Vector3 = cam.position
 	var direction:Vector3 = cam.basis.z
@@ -35,7 +45,7 @@ func test() -> void:
 		var old:Vector3 = cam.position
 		var forward:Vector3 = cam.basis.z
 		s.move(game,s.SIDE/128,0)
-		expect(cam.position.distance_to(old)<.26 and forward.dot(cam.basis.z)>.997,"continuous track")
+		expect(cam.position.distance_to(old)<.26 and forward.dot(cam.basis.z)>.99965,"continuous track")
 	expect(cam.position.distance_to(start)<.001 and direction.dot(cam.basis.z)>.999,"full lap")
 	for a in game.people: a.position = Vector3(12,0,-8)
 	var actor = game.people[0]
@@ -61,6 +71,17 @@ func test() -> void:
 	click(MOUSE_BUTTON_LEFT)
 	s.outlines.sync(game,s.marks,0)
 	expect(s.marks.has(0) and s.outlines.overlay.visible,"visible guest marked")
+	click(MOUSE_BUTTON_RIGHT)
+	s.suspects.sync(game,s.marks,s.cleared)
+	expect(s.cleared.has(0) and s.marks.is_empty() and s.suspects.muted.has(0),"clear suspect")
+	click(MOUSE_BUTTON_LEFT)
+	s.suspects.sync(game,s.marks,s.cleared)
+	expect(s.cleared.is_empty() and s.suspects.visible_ids==[0],"restore suspect")
+	for i in 6: s.marks[i] = true
+	s.suspects.sync(game,s.marks,s.cleared)
+	click(MOUSE_BUTTON_WHEEL_DOWN)
+	s.suspects.sync(game,s.marks,s.cleared)
+	expect(s.suspects.visible_ids==[0] and not s.optics,"page without zoom")
 	s.tick(game,.01,false)
 	s.tick(game,.4,true)
 	expect(s.accusing==0,"accusation started")
@@ -74,8 +95,15 @@ func test() -> void:
 	click(MOUSE_BUTTON_LEFT)
 	expect(s.marks.is_empty(),"no new mark through wall")
 	click(MOUSE_BUTTON_RIGHT)
+	expect(s.cleared.is_empty(),"no lowlight through wall")
+	await key(KEY_W,true)
 	for i in 12: s.update(game,.05)
+	await key(KEY_W,false)
 	expect(cam.fov<26 and not s.outlines.overlay.visible,"optical zoom and empty mask")
+	await key(KEY_S,true)
+	for i in 18: s.update(game,.05)
+	await key(KEY_S,false)
+	expect(not s.optics and cam.fov>57 and is_equal_approx(cam.position.y,3.0),"zoom out at fixed height")
 	s.close(game)
 	expect(cam.cull_mask==layers and game.house.facade_exclude.is_empty(),"restore facade")
 	game.scope = null

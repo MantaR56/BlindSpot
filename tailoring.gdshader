@@ -5,6 +5,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // so stripes stay sewn to each sleeve as the figure turns.
 varying vec3 local_point;
 uniform vec2 seated;
+instance uniform bool lowlight = false;
 void vertex() {
 	local_point = VERTEX;
 	// Rotate the pleated hem over the thighs and compress its depth at the
@@ -68,6 +69,14 @@ void fragment() {
 		base = mix(base,vec3(.97,.79,.53),glint*.65) + base*(weave*.052 + sheen*(.10+.26*dress));
 		ROUGHNESS = .65 - .24*dress;
 		SPECULAR = .28 + .11*dress;
+	}
+	if (lowlight) {
+		float value = dot(base, vec3(.213,.715,.072));
+		base = vec3(.55,.65,.76) * (.13 + value * .48);
+		EMISSION = base * .29;
+		METALLIC = 0.;
+		ROUGHNESS = .92;
+		SPECULAR = .08;
 	}
 	ALBEDO = base;
 }

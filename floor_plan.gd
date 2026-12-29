@@ -337,13 +337,13 @@ func scope_sheet(game) -> void:
 	canvas.draw_rect(Rect2(SIDE+6,150,333,88),Color("17323b"))
 	canvas.draw_rect(Rect2(SIDE+6,150,3,88),MINT)
 	text(SIDE+22,184,game.scope.facade(game),21,IVORY)
-	text(SIDE+22,216,("Высота   %.1f м" % cam.position.y).replace(".",","),16,MINT)
-	text(SIDE+188,216,"Меток   %d" % game.scope.marks.size(),16,MINT)
+	text(SIDE+22,216,"Увеличение   %.1f×" % game.scope.magnification,16,MINT)
+	var k = game.controls
 	var rows := [
-		["A  /  D","Вдоль фасада"],["W  /  S","Выше или ниже"],
-		["Shift","Ускориться"],["ПКМ","Оптический прицел"],
-		["Колесо","Изменить зум"],["ЛКМ","Поставить / снять метку"],
-		["R","Снять все метки"],["Пробел","Удерживать для обвинения"]
+		[k.pair(0),"Вдоль фасада"],[k.pair(2),"Приблизить / отдалить"],
+		[k.label(4),"Ускориться"],[k.label(6),"Вне подозрений"],
+		["Колесо","Листать карточки"],[k.label(5),"Поставить / снять метку"],
+		[k.label(8),"Очистить отметки"],[k.label(7),"Удерживать для обвинения"]
 	]
 	for i in rows.size():
 		var y := 273+i*40

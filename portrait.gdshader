@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform vec2 expression;
+instance uniform bool lowlight = false;
 void vertex() {
 	VERTEX.y += dot(expression,UV2);
 }
@@ -26,5 +27,13 @@ void fragment() {
 	} else {
 		EMISSION = base*vec3(.076,.056,.055);
 	}
-	ALBEDO=base;
+	if (lowlight) {
+		float value = dot(base, vec3(.213,.715,.072));
+		base = vec3(.55,.65,.76) * (.13 + value * .48);
+		EMISSION = base * .29;
+		METALLIC = 0.;
+		ROUGHNESS = .92;
+		SPECULAR = .08;
+	}
+	ALBEDO = base;
 }

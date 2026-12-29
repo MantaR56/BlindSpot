@@ -10,6 +10,7 @@ const Duel = preload("res://duel.gd")
 const Scope = preload("res://scope.gd")
 var duel := Duel.new()
 var audio := preload("res://reception_audio.gd").new()
+var controls := preload("res://sniper_keys.gd").new()
 var scope:Scope
 const SpyBot = preload("res://spy_bot.gd")
 var practice:SpyBot
@@ -412,10 +413,12 @@ func _unhandled_input(e:InputEvent) -> void:
 	if scope:
 		var old_optics := scope.optics
 		var old_marks := scope.marks.size()
+		var old_clear := scope.cleared.size()
 		var old_zoom := scope.magnification
 		scope.handle(self,e)
 		if old_optics!=scope.optics: audio.play("focus",1.0 if scope.optics else .71)
 		elif old_marks!=scope.marks.size(): audio.play("mark" if scope.marks.size()>old_marks else "release")
+		elif old_clear!=scope.cleared.size(): audio.play("release",.85)
 		elif old_zoom!=scope.magnification: audio.play("click",1.21,-13)
 		return
 	if e is InputEventMouseButton:
@@ -508,7 +511,7 @@ func camera_tick(delta:float) -> void:
 	if not paused:
 		var dx := int(Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_LEFT))
 		var dy := int(Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_UP))
-		if dx or dy: look(Vector2(dx,dy)*delta*650.0)
+		if not scope and (dx or dy): look(Vector2(dx,dy)*delta*650.0)
 		if not looking: orbit = lerpf(orbit,0,1.0-exp(-12*delta))
 	if scope:
 		scope.update(self,delta)
