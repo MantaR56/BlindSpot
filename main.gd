@@ -9,7 +9,10 @@ const Front = preload("res://front.gd")
 const Duel = preload("res://duel.gd")
 const Scope = preload("res://scope.gd")
 var duel := Duel.new()
+var audio := preload("res://reception_audio.gd").new()
 var scope:Scope
+const SpyBot = preload("res://spy_bot.gd")
+var practice:SpyBot
 var front := Front.new()
 var addresses := PackedStringArray()
 var screen := "front"
@@ -83,16 +86,18 @@ func _ready() -> void:
 		ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		ui.setup(self)
 	apply_preferences()
+	add_child(audio)
 	home()
 	for arg in OS.get_cmdline_user_args():
 		if arg=="--training": start_training()
+		elif arg=="--sniper-training": start_sniper_training()
 		elif arg=="--host":
 			start_training()
 			toggle_stream()
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.5.0 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.6.0 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -106,13 +111,15 @@ func apply_preferences() -> void:
 	var quality:int = settings.quality
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
 	lighting.quality(quality)
+	AudioServer.set_bus_mute(0,settings.volume==0)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,settings.volume*.01)))
 	if DisplayServer.get_name()!="headless":
 		var full := get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
 		if full!=settings.fullscreen:
 			get_window().mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 
-func reset_world(count:int) -> void:
+func reset_world(count:int,as_sniper:=false) -> void:
+	practice = SpyBot.new() if as_sniper else null
 	if scope: scope.close(self)
 	party.reset()
 	house.occupied_hubs.clear()
@@ -180,12 +187,12 @@ func reset_world(count:int) -> void:
 			a.rest += 16+i if i in [3,6,7] and screen!="front" else i%5
 			a.turn(s.face-s.p,1)
 	# A fixed entrance would immediately reveal the spy in competitive matches.
-	if screen=="duel":
+	if screen=="duel" or practice:
 		var spots := []
 		for seat in house.seats:
 			if seat.action!="visit" and seat.owner<0 and house.zone(seat.p)!="Архив": spots.append(seat)
 		if not spots.is_empty():
-			var spawn = spots.pick_random()
+			var spawn = spots[rng.randi_range(0,spots.size()-1)] if practice else spots.pick_random()
 			player.position = Vector3(spawn.p.x,0,spawn.p.y)
 			player.turn(spawn.face-spawn.p,1)
 			yaw = player.body.rotation.y
@@ -221,6 +228,20 @@ func start_training() -> void:
 	stream.close()
 	screen = "training"
 	reset_world(settings.npc)
+	open_play()
+	camera_tick(0.0)
+
+func start_sniper_training() -> void:
+	duel.close()
+	stream.close()
+	screen = "training"
+	reset_world(settings.npc,true)
+	duel.start_practice(population)
+	scope = Scope.new()
+	scope.numbers = range(1,people.size()+1)
+	scope.numbers.shuffle()
+	scope.setup(self)
+	practice.setup(self)
 	open_play()
 	camera_tick(0.0)
 
@@ -320,7 +341,8 @@ func pause_game(state:bool) -> void:
 func restart() -> void:
 	if in_match(): return
 	seed_value = randi_range(1,999999)
-	start_training()
+	if practice: start_sniper_training()
+	else: start_training()
 
 func toggle_stream() -> void:
 	if screen!="training" or viewer or stream.link: return
@@ -329,7 +351,7 @@ func toggle_stream() -> void:
 	hud.queue_redraw()
 
 func connect_view(address:String) -> void:
-	if screen!="training" or viewer or stream.listener.is_listening(): return
+	if practice or screen!="training" or viewer or stream.listener.is_listening(): return
 	pause_game(true)
 	hud.join_form(true)
 	stream.join(address.strip_edges())
@@ -376,7 +398,7 @@ func _unhandled_input(e:InputEvent) -> void:
 				hud.show_stats = true
 			KEY_F6: toggle_stream()
 			KEY_F7:
-				if screen=="training" and not viewer and not stream.listener.is_listening():
+				if screen=="training" and not practice and not viewer and not stream.listener.is_listening():
 					pause_game(true)
 					hud.join_form(true)
 				return
@@ -387,7 +409,13 @@ func _unhandled_input(e:InputEvent) -> void:
 		party.enabled = not party.enabled
 		return
 	if scope:
+		var old_optics := scope.optics
+		var old_marks := scope.marks.size()
+		var old_zoom := scope.magnification
 		scope.handle(self,e)
+		if old_optics!=scope.optics: audio.play("focus",1.0 if scope.optics else .71)
+		elif old_marks!=scope.marks.size(): audio.play("mark" if scope.marks.size()>old_marks else "release")
+		elif old_zoom!=scope.magnification: audio.play("click",1.21,-13)
 		return
 	if e is InputEventMouseButton:
 		if e.button_index==MOUSE_BUTTON_RIGHT and not viewer: looking = e.pressed
@@ -483,6 +511,7 @@ func camera_tick(delta:float) -> void:
 		if not looking: orbit = lerpf(orbit,0,1.0-exp(-12*delta))
 	if scope:
 		scope.update(self,delta)
+		if practice and end_screen() and not paused: pause_game(true)
 		return
 	var back := Vector3.BACK.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw+orbit)
 	if viewer and viewer.target<0:
@@ -513,6 +542,12 @@ func _physics_process(delta:float) -> void:
 		for a in people:
 			a.step(a.steer(house,people,delta),delta)
 		return
+	if practice:
+		if not paused and not end_screen():
+			practice.tick(self,delta)
+			duel.practice_tick(delta,run)
+			if end_screen() and not paused: pause_game(true)
+		return
 	if screen=="waiting" or viewer or scope or run.finished or end_screen(): return
 	if paused:
 		if in_match(): advance(delta,Vector2.ZERO,false)
@@ -524,7 +559,7 @@ func set_ring(swapped:bool) -> void:
 	house.exhibit.material_override.albedo_color = Color("c5dcf2" if swapped else "ffc35e")
 
 func advance(delta:float,dir:Vector2,held:bool) -> void:
-	if viewer or scope or (paused and not in_match()) or run.finished: return
+	if viewer or (scope and not practice) or (paused and not in_match()) or run.finished: return
 	if pilot>0:
 		pilot-=delta
 		if pilot<=0 or dir!=Vector2.ZERO: set_pilot(false)
@@ -541,7 +576,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 			station = i
 	if player.place.distance_to(house.targets[3])<1.85: station = Training.WINDOW
 	if social==2: station = Training.PIANO
-	facing_window = Vector2.UP.rotated(-yaw-orbit).dot(Vector2.DOWN)>.78 and absf(pitch)<.69
+	facing_window = practice.facing if practice else Vector2.UP.rotated(-yaw-orbit).dot(Vector2.DOWN)>.78 and absf(pitch)<.69
 	if dir!=Vector2.ZERO:
 		cover_time=0
 		party.leave()
@@ -551,6 +586,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 	var permitted := pilot<=0 and cover_time<=0 and dir==Vector2.ZERO
 	if station==Training.WINDOW and not facing_window: permitted = false
 	if run.update(delta,station,held,permitted):
+		if not practice: audio.play("mark",1.22)
 		if station==0:
 			set_ring(true)
 	party.prepare(self,delta)
@@ -589,7 +625,8 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 		if prev!=a.action: run.record(a.pid,"action",a.action)
 
 func _process(delta:float) -> void:
-	if duel.phase!="idle": tick_duel(delta)
+	audio.mix_room(self,delta)
+	if not practice and duel.phase!="idle": tick_duel(delta)
 	if screen=="front":
 		if front.page=="salon": front.salon.update(self,delta)
 		else: menu_camera(delta)

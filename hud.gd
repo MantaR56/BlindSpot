@@ -54,6 +54,8 @@ func choices() -> Array:
 		if sim.duel.wants_lobby(false): vote = "Подтвердить возврат"
 		if sim.duel.wants_lobby(true): vote = "Отменить запрос"
 		return [["Продолжить","ESC"],[vote,"L"],["Покинуть матч","M"]]
+	if sim.practice:
+		return [["Продолжить","ESC"],["Закрыть трансляцию" if sim.stream.listener.is_listening() else "Открыть трансляцию","F6"],["Начать заново","R"],home]
 	if sim.viewer:
 		if not sim.stream.link: return [home]
 		return [["Продолжить","ESC"],home]
@@ -66,6 +68,7 @@ func primary() -> void:
 	else: sim.restart()
 
 func activate(i:int) -> void:
+	sim.audio.play("click")
 	if address.visible:
 		if i==1: join_form(false)
 		elif not sim.stream.link: sim.connect_view(address.text)
@@ -102,7 +105,7 @@ func menu_key(e:InputEventKey) -> void:
 			if not sim.end_screen(): sim.toggle_stream()
 			selection = 0
 		KEY_F7:
-			if sim.screen=="training" and not sim.end_screen() and not sim.stream.listener.is_listening(): join_form(true)
+			if sim.screen=="training" and not sim.practice and not sim.end_screen() and not sim.stream.listener.is_listening(): join_form(true)
 	queue_redraw()
 
 func button_rect(i:int) -> Rect2:
@@ -140,11 +143,11 @@ func _draw() -> void:
 		menu()
 		return
 	sim.party.draw_speakers(self,sim)
-	if sim.in_match():
+	if sim.in_match() or sim.practice:
 		var final:bool = sim.duel.final_phase
 		var timer := ceili(sim.duel.final_left if final else sim.duel.time_left)
 		draw_rect(Rect2(size.x*.5-100,22,200,60),PANEL)
-		center(44,"ПРИКРЫТИЕ" if final else "ДО КОНЦА МАТЧА",CORAL if final else MUTED,12)
+		center(44,"ПРИКРЫТИЕ" if final else ("ТРЕНИРОВКА" if sim.practice else "ДО КОНЦА МАТЧА"),CORAL if final else MUTED,12)
 		center(71,"%02d:%02d" % [timer/60,timer%60],GOLD,22)
 		if sim.duel.wants_lobby(false):
 			draw_rect(Rect2(size.x*.5-184,151,368,38),PANEL)
@@ -162,13 +165,12 @@ func _draw() -> void:
 		return
 	var t = sim.run
 	var w := size.x
-	var h := size.y
 	draw_rect(Rect2(24,22,338,267),PANEL)
 	draw_rect(Rect2(24,22,3,267),GOLD)
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
 	line_at(236,53,"Цели    %d / %d" % [t.done.count(true),t.REQUIRED],MINT,16)
 	line_at(43,84,sim.player.room,LIGHT,18)
-	line_at(272,83,"ШПИОН" if sim.in_match() else "0.5.0",MUTED,13)
+	line_at(272,83,"ШПИОН" if sim.in_match() else "0.6.0",MUTED,13)
 	draw_line(Vector2(43,99),Vector2(342,99),Color("ffffff33"))
 	for i in t.JOBS.size():
 		var y:int = 123+i*28
@@ -188,50 +190,90 @@ func _draw() -> void:
 		draw_rect(Rect2(w-260,22,236,64),PANEL)
 		line_at(w-246,47,"%d FPS     /     %d NPC" % [Engine.get_frames_per_second(),sim.people.size()-1],MINT)
 		line_at(w-246,71,results if results else "F3   Скрыть       F4   Замер 20 с",MUTED,13)
-	var tip := "F   "+("Поприветствовать" if sim.nearby_guest() else "Проверить часы")+"      TAB   План      F1   Помощь"
-	var extra := ""
+	var tip := [["F","Поприветствовать" if sim.nearby_guest() else "Проверить часы"],["Tab","План"],["F1","Помощь"]]
+	var extra := []
 	var i:int = sim.station
-	if sim.stream.error: tip = sim.stream.error
-	elif t.cough_left>0: tip = "Задание сорвано   ·   Кашель   %.1f с" % t.cough_left
-	elif t.release_required: tip = "Отпусти E, чтобы повторить попытку"
+	if sim.stream.error: tip = [["",sim.stream.error]]
+	elif t.cough_left>0: tip = [["","Задание сорвано   ·   Кашель   %.1f с" % t.cough_left]]
+	elif t.release_required: tip = [["E","Отпусти для повтора"]]
 	elif sim.pilot>0:
-		tip = "Автопилот   ·   %d с       WASD   Взять управление" % ceili(sim.pilot)
+		tip = [["","Автопилот   ·   %d с" % ceili(sim.pilot)],["WASD","Взять управление"]]
 	elif t.active==t.PIANO:
 		var gap:float = t.elapsed-t.last_press
-		tip = "Шифр     %d / 3       " % int(t.progress)
-		tip += "Отпусти E" if t.was_held else ("Подожди…" if gap<t.GAP else "Нажми E ещё раз")
-		tip += "      %.1f с" % maxf(0,t.DEADLINE-gap)
-	elif t.active>=0: tip = "Удерживай E     ·     "+t.JOBS[t.active]
-	elif sim.cover_time>0: tip = "Обычное действие     ·     WASD   Прервать"
-	elif sim.party.approach>=0: tip = "Подходите к группе     ·     C   Отмена"
+		var cue := "Отпусти" if t.was_held else ("Подожди…" if gap<t.GAP else "Нажми ещё раз")
+		tip = [["","Шифр   %d / 3" % int(t.progress)],["E",cue],["","%.1f с" % maxf(0,t.DEADLINE-gap)]]
+	elif t.active>=0: tip = [["E","Удерживай   ·   "+t.JOBS[t.active]]]
+	elif sim.cover_time>0: tip = [["","Обычное действие"],["WASD","Прервать"]]
+	elif sim.party.approach>=0: tip = [["","Подходите к группе"],["C","Отмена"]]
 	elif sim.party.joined>=0:
-		tip = ("Говорите" if sim.player.action=="talk" else "Слушаете")+"      C   Выйти из беседы"
+		tip = [["","Говорите" if sim.player.action=="talk" else "Слушаете"],["C","Выйти из беседы"]]
 	elif i>=0:
-		tip = "F   "+t.COVERS[i]
+		tip = [["F",t.COVERS[i]]]
 		if not t.done[i] and t.final_left<0:
-			if i==t.PIANO: tip+="      E   Три нажатия с паузами"
-			elif i==t.WINDOW and not sim.facing_window: tip+="      Поверни камеру к окну"
-			else: tip+="      E   Удерживать  /  "+t.JOBS[i]
-	elif sim.social>=0: tip = "F   "+sim.SOCIAL[sim.social][3]
-	elif sim.blocked_nearby(): tip = "Архив закрыт для гостей"
+			if i==t.PIANO: tip.append(["E","Три нажатия с паузами"])
+			elif i==t.WINDOW and not sim.facing_window: tip.append(["","Поверни камеру к окну"])
+			else: tip.append(["E","Удерживай   ·   "+t.JOBS[i]])
+	elif sim.social>=0: tip = [["F",sim.SOCIAL[sim.social][3]]]
+	elif sim.blocked_nearby(): tip = [["","Архив закрыт для гостей"]]
 	if sim.player.chair>=0:
-		extra = "За столом     ·     X   Встать"
+		extra = [["","За столом"],["X","Встать"]]
 	elif sim.party.chair_near>=0:
-		extra = "X   Сесть за стол"
+		extra = [["X","Сесть за стол"]]
 	elif sim.social==1 and not sim.party.owners.has(-1):
-		extra = "Места заняты   ·   Дождись свободного стула"
+		extra = [["","Места заняты   ·   Дождись свободного стула"]]
 	elif sim.party.nearest>=0 and sim.party.joined<0 and sim.party.approach<0 and t.active<0 and sim.pilot<=0:
-		extra = "C   Вступить в беседу"
-	if t.reward_left>0 and t.active<0: extra = "Готово     ·     "+t.JOBS[t.completed]
-	if t.final_left>=0 and not sim.in_match(): extra = "Сохраняйте прикрытие     /     %02d" % ceili(t.final_left)
-	if extra:
-		var width := font.get_string_size(extra,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+46
-		draw_rect(Rect2((w-width)*.5,h-122,width,38),PANEL)
-		center(h-97,extra,MINT,16)
-	draw_rect(Rect2(w*.5-322,h-80,644,48),PANEL)
-	center(h-50,tip,CORAL if t.cough_left>0 else LIGHT,17)
-	if t.active>=0: draw_rect(Rect2(w*.5-322,h-36,644*t.progress/t.TIMES[t.active],4),GOLD)
+		extra = [["C","Вступить в беседу"]]
+	if t.reward_left>0 and t.active<0: extra = [["","Готово   ·   "+t.JOBS[t.completed]]]
+	if t.final_left>=0 and not sim.in_match(): extra = [["","Сохраняйте прикрытие   ·   %02d" % ceili(t.final_left)]]
+	if extra: prompts(extra,-38,MINT)
+	prompts(tip,0,CORAL if t.cough_left>0 else LIGHT,t.progress/t.TIMES[t.active] if t.active>=0 else -1.0)
 	if Input.is_physical_key_pressed(KEY_TAB): plan()
+
+# A row of [key, label] pairs. Spaces split adjacent keycaps. Empty keys are status text.
+func prompts(items:Array,offset:=0,tint:=LIGHT,progress:=-1.0) -> void:
+	var spans := []
+	var width := 28.0+22*(items.size()-1)
+	for item in items:
+		for key in item[0].split(" ",false):
+			var text_width := font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
+			var cap := maxf(19,text_width+12)
+			spans.append([key,cap,text_width])
+			width += cap+3
+		if item[0]!="": width += 4
+		var label_width := font.get_string_size(item[1],HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
+		spans.append([item[1],label_width,0,item[0]!=""])
+		width += label_width
+	var x := floorf((size.x-width)*.5)
+	var y := size.y-34+offset
+	var left := x
+	var right := x+width
+	var frame := PackedVector2Array([
+		Vector2(left,y-10),Vector2(left+6,y-16),Vector2(right-6,y-16),Vector2(right,y-10),
+		Vector2(right,y+10),Vector2(right-6,y+16),Vector2(left+6,y+16),Vector2(left,y+10),Vector2(left,y-10)])
+	draw_colored_polygon(frame,Color("081522ed"))
+	draw_polyline(frame,Color("f6c47775"),1,true)
+	x += 14
+	for span in spans:
+		var length:float = span[1]
+		if span[2]:
+			var cap := Rect2(x,y-9,length,18)
+			draw_rect(Rect2(x+1,y-8,length-2,18),Color("ae7749"))
+			draw_rect(cap.grow_individual(-1,0,-1,0),GOLD)
+			draw_rect(cap.grow_individual(0,-1,0,-1),GOLD)
+			line_at(x+roundf((length-span[2])*.5),y+4,span[0],PANEL,12)
+			x += length+3
+		else:
+			if span[3]: x += 4
+			line_at(x,y+5,span[0],tint,13)
+			x += length
+			if x<right-15:
+				draw_rect(Rect2(x+10,y-1,2,2),GOLD)
+				x += 22
+	if progress>=0:
+		var track := Rect2(left+10,y+13,width-20,3)
+		draw_rect(track,Color("e5cdaa49"))
+		track.size.x *= clampf(progress,0,1)
+		draw_rect(track,GOLD)
 
 func results_menu() -> void:
 	var c := size*.5
@@ -240,7 +282,11 @@ func results_menu() -> void:
 	var title := "Тренировка завершена"
 	var detail := "3 из 6 заданий    ·    %.1f с    ·    Срывов   %d" % [sim.run.elapsed,sim.run.failures]
 	var badge := "О С О Б Н Я К     /     И Т О Г И"
-	if match_over:
+	if sim.practice:
+		badge = "Т Р Е Н И Р О В К А    /    С Н А Й П Е Р"
+		title = "Победа" if duel.winner=="sniper" else "Шпион скрылся"
+		detail = "%s    ·    Шпион № %02d    ·    Задания %d / 3" % [duel.reason,sim.scope.number(0),sim.run.done.count(true)]
+	elif match_over:
 		var won:bool = (duel.winner=="spy")==duel.is_host
 		title = "Победил шпион" if duel.winner=="spy" else "Победил снайпер"
 		badge = "П О Б Е Д А" if won else "П О Р А Ж Е Н И Е"
@@ -251,6 +297,13 @@ func results_menu() -> void:
 	center(c.y-124,badge,GOLD,14)
 	center(c.y-60,title,LIGHT,34)
 	center(c.y-12,detail,MUTED,17)
+	if sim.practice:
+		var trail := PackedStringArray()
+		for event in sim.run.events:
+			if event.event=="task":
+				var room = sim.run.ROOMS[sim.run.JOBS.find(event.value)]
+				trail.append("%02d:%02d  %s" % [event.ms/60000,(event.ms/1000)%60,room])
+		center(c.y+15,"    →    ".join(trail) if trail.size() else "Шпион не успел выполнить ни одного задания",MINT,14)
 	if match_over and not duel.connected:
 		center(c.y+123,"Второй игрок вышел",MUTED,15)
 		selection = 0
@@ -271,10 +324,10 @@ func spectator() -> void:
 	line_at(63,53,status,GOLD,14)
 	line_at(288,53,"%02d:%02d" % [v.elapsed/60,v.elapsed%60],MUTED,15)
 	line_at(44,88,"Свободная камера" if v.target<0 else "Персонаж   /   %02d" % (v.target+1),LIGHT,21)
-	var tip := "WASD   Полёт     Q / E   Высота     Shift   Быстрее     Пробел   Следить     H   Скрыть"
-	if v.target>=0: tip = "C / V   Смена персонажа      Пробел   Свободная камера      H   Скрыть"
-	draw_rect(Rect2(size.x*.5-394,size.y-80,788,48),PANEL)
-	center(size.y-50,tip,LIGHT,16)
+	if v.target<0:
+		prompts([["WASD","Полёт"],["Q E","Высота"],["Shift","Быстрее"],["Пробел","Следить"],["H","Скрыть"]])
+	else:
+		prompts([["C V","Сменить гостя"],["Пробел","Свободная камера"],["H","Скрыть"]])
 
 func menu() -> void:
 	var view := sim.viewer!=null

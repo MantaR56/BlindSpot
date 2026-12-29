@@ -17,6 +17,11 @@ var magnification := 2.5
 var outlines := Outlines.new()
 var aim := -1
 var marks := {}
+var numbers := []
+
+func number(id:int) -> int:
+	return id+1 if numbers.is_empty() else numbers[id]
+
 var accusing := -1
 var elapsed := 0.0
 var released := true
@@ -156,6 +161,7 @@ func tick(game,dt:float,hold:bool) -> void:
 		return
 	elapsed += dt
 	if elapsed>=HOLD:
+		game.audio.play("release",.67)
 		game.duel.accuse(accusing)
 		cancel()
 
@@ -211,12 +217,18 @@ func draw(hud,game) -> void:
 		if pt.y<106 or pt.y>hud.size.y-90 or pt.distance_to(c)<44: continue
 		hud.draw_circle(pt,13,INK)
 		hud.draw_arc(pt,13,0,TAU,32,GOLD,1,true)
-		hud.line_at(pt.x-8,pt.y+5,"%02d" % (id+1),GOLD,13)
+		hud.line_at(pt.x-8,pt.y+5,"%02d" % number(id),GOLD,13)
 	if aim>=0:
 		hud.draw_rect(Rect2(c+Vector2(34,31),Vector2(60,25)),INK)
-		hud.line_at(c.x+44,c.y+49,"№ %02d" % (aim+1),GOLD if marks.has(aim) else MINT,14)
+		hud.line_at(c.x+44,c.y+49,"№ %02d" % number(aim),GOLD if marks.has(aim) else MINT,14)
 	if notice>0:
 		hud.draw_rect(Rect2(c.x-200,102,400,40),INK)
 		hud.center(128,"Ошибка. Это был гость.",CORAL,16)
-	hud.draw_rect(Rect2(c.x-490,hud.size.y-70,980,44),INK)
-	hud.center(hud.size.y-42,"A D   Вдоль стен      W S   Высота      Shift   Быстрее      ПКМ   Оптика      Колесо   Зум      ЛКМ   Метка      Пробел   Обвинить",LIGHT,15)
+	if elapsed>0:
+		hud.prompts([["Пробел","Удерживай для обвинения"]],0,CORAL,elapsed/HOLD)
+	elif aim>=0:
+		hud.prompts([["ПКМ","Обзор" if optics else "Оптика"],["ЛКМ","Снять метку" if marks.has(aim) else "Отметить"],["Пробел","Обвинить   ·   0,85 с"]])
+	elif optics:
+		hud.prompts([["A D","Фасад"],["Колесо","Зум"],["ПКМ","Обзор"],["Tab","План"]])
+	else:
+		hud.prompts([["A D","Фасад"],["W S","Высота"],["ПКМ","Оптика"],["Tab","План"]])

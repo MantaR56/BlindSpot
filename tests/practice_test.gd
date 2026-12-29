@@ -1,0 +1,61 @@
+extends SceneTree
+var game = preload("res://main.tscn").instantiate()
+var failures := 0
+
+func _initialize() -> void: call_deferred("test")
+
+func expect(ok:bool,label:String) -> void:
+	if not ok:
+		printerr("FAIL: ",label)
+		failures += 1
+
+func test() -> void:
+	root.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	expect(game.audio.hall.stream.loop and game.audio.hall.stream.get_length()>10,"room loop")
+	for clip in game.audio.effects.values(): expect(clip.stream.get_length()>.1,"cue")
+	game.front.activate(0)
+	expect(game.front.page=="training","role selector")
+	game.front.activate(1)
+	await physics_frame
+	await physics_frame
+	expect(game.duel.phase=="practice" and not game.duel.listener.is_listening() and game.practice and game.scope,"offline")
+	expect(game.scope.numbers.size()==game.people.size() and game.scope.numbers.has(game.people.size()),"guest labels")
+	game.pause_game(true)
+	game._physics_process(.5)
+	expect(game.run.elapsed==0 and game.duel.time_left==300,"pause stops both clocks")
+	game.pause_game(false)
+	for a in game.people: a.position = Vector3(10,0,4)
+	game.player.position = Vector3(-2,0,-4)
+	game.camera.look_at(game.player.position+Vector3.UP)
+	game.scope.tick(game,.01,false)
+	for i in 9: game.scope.tick(game,.1,true)
+	game.camera_tick(.01)
+	expect(game.end_screen() and game.duel.winner=="sniper" and game.paused,"hold identifies spy")
+	game.hud.activate(0)
+	expect(game.practice!=null and game.scope.marks.is_empty() and not game.paused,"restart same role")
+	game.duel.accuse(1)
+	expect(game.duel.attempts_left==1 and game.duel.time_left==360,"miss")
+	game.duel.accuse(2)
+	game.camera_tick(.01)
+	expect(game.end_screen() and game.duel.winner=="spy","out of attempts")
+	game.restart()
+	game.duel.time_left=.01
+	game._physics_process(.02)
+	expect(game.end_screen() and game.duel.winner=="sniper","timeout")
+	game.home()
+	game.seed_value = 121
+	game.start_sniper_training()
+	await physics_frame
+	await physics_frame
+	for i in 60*300:
+		game._physics_process(1./60)
+		if game.end_screen(): break
+	print("Bot: ",game.run.done," after ",game.run.elapsed)
+	expect(game.duel.winner=="spy" and game.run.done.count(true)==3 and game.run.finished,"bot executes and escapes")
+	game.home()
+	game.start_training()
+	expect(not game.scope and not game.practice and game.duel.phase=="idle" and game.house.cut_sides==0,"restore spy")
+	print("Sniper practice: failures=",failures)
+	quit(1 if failures else 0)

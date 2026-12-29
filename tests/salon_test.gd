@@ -80,6 +80,7 @@ func test() -> void:
 	expect(game.people.size()==count and game.duel.phase=="idle","no simulation effects")
 	f.activate(4)
 	f.activate(0)
+	f.activate(0)
 	expect(game.screen=="training" and not game.lighting.studio.visible,"training after preview")
 	print("Salon + character poses: failures=",failures)
 	quit(1 if failures else 0)

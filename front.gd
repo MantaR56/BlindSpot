@@ -10,7 +10,7 @@ const MINT := Color("8ee1c2")
 const CORAL := Color("ff9c86")
 const RULE := Color("f6cb8052")
 const HOME := ["Тренировка","Создать лобби","Войти в лобби","Стать зрителем","Настройки","Выход"]
-const HINTS := ["Выбери три из шести заданий на приёме.","Играй за шпиона и пригласи снайпера по сети.","Найди шпиона с позиции снайпера.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
+const HINTS := ["Попробуй обе роли в одиночной игре.","Играй за шпиона и пригласи снайпера по сети.","Найди шпиона с позиции снайпера.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
 const PREFS := ["npc","quality","sensitivity","volume","fullscreen"]
 const RULES := ["npc","minutes","attempts","spectators"]
 const LABELS := {"npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Громкость","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
@@ -104,6 +104,7 @@ func middle() -> Vector2:
 func count() -> int:
 	match page:
 		"home": return ORDER.size()
+		"training": return 3
 		"salon": return 5
 		"settings": return 6
 		"lobby":
@@ -118,6 +119,9 @@ func rect(i:int) -> Rect2:
 		"home":
 			var row := ORDER.find(i)
 			return Rect2(o+Vector2(0,222+51*row+(11 if row>=4 else 0)),Vector2(394,47))
+		"training":
+			if i==2: return Rect2(o+Vector2(0,552),Vector2(414,50))
+			return Rect2(o+Vector2(0,255+133*i),Vector2(414,119))
 		"salon": return Rect2(o+Vector2(0,241+65*i+(25 if i==4 else 0)),Vector2(406,54))
 		"settings": return Rect2(o+Vector2(0,230+58*i+(18 if i==5 else 0)),Vector2(440,52))
 		"join","watch": return Rect2(o+Vector2(0,407+59*i),Vector2(394,50))
@@ -146,12 +150,13 @@ func change(key:String, current:int, step:int) -> int:
 	return current
 
 func activate(index:int, step:int=1) -> void:
+	game.audio.play("click")
 	if index<0 or index>=count(): return
 	selection = index
 	match page:
 		"home":
 			match index:
-				0: game.start_training()
+				0: _switch("training")
 				1: game.create_lobby()
 				2: _switch("join")
 				3: _switch("watch")
@@ -160,6 +165,11 @@ func activate(index:int, step:int=1) -> void:
 				6:
 					_switch("salon")
 					salon.open(game)
+		"training":
+			match index:
+				0: game.start_training()
+				1: game.start_sniper_training()
+				2: back()
 		"salon":
 			match index:
 				0: salon.choose(game,step)
@@ -213,6 +223,7 @@ func activate(index:int, step:int=1) -> void:
 func back() -> void:
 	match page:
 		"home": _switch("exit")
+		"training": _switch("home")
 		"salon": _switch("home",6)
 		"exit": _switch("home",5)
 		"settings": _switch("home",4)
@@ -384,7 +395,7 @@ func icon(center:Vector2, index:int, c:Color) -> void:
 				diamond(Vector2(4 if i==1 else -4,-7+i*7),3.5,c)
 	draw_set_transform(Vector2.ZERO)
 
-func button(i:int, label:String, pictogram:bool=false) -> void:
+func button_face(i:int, pictogram:bool=false) -> void:
 	var box := rect(i)
 	var sel := selection==i
 	var p := box.position
@@ -400,8 +411,36 @@ func button(i:int, label:String, pictogram:bool=false) -> void:
 	elif not pictogram:
 		draw_rect(box,SEA)
 		draw_rect(box,RULE,false,1)
+
+func button(i:int, label:String, pictogram:bool=false) -> void:
+	button_face(i,pictogram)
+	var box := rect(i)
+	var sel := selection==i
+	var p := box.position
+	var mid := box.get_center()
 	if pictogram: icon(Vector2(p.x+29,mid.y),i,INK if sel else GOLD)
 	txt(Vector2(p.x+(60 if pictogram else 20),mid.y+7),label,20 if pictogram else 18,INK if sel else IVORY)
+
+func role_card(i:int,role:String,first:String,second:String) -> void:
+	button_face(i)
+	var p := rect(i).position
+	var mark := INK if selection==i else GOLD
+	var body := SEA if selection==i else SOFT
+	var center := p+Vector2(46,59)
+	if i==0:
+		for s in [-1,1]:
+			var wing := PackedVector2Array([center,center+Vector2(s*14,-8),center+Vector2(s*23,-10),center+Vector2(s*17,6),center+Vector2(s*9,10),center+Vector2(0,4),center])
+			draw_polyline(wing,mark,1.8,true)
+			line(center+Vector2(s*6,1),center+Vector2(s*14,-2),mark,2.4)
+		diamond(center+Vector2(0,-10),3,mark)
+	else:
+		draw_arc(center,17,0,TAU,48,mark,1.8,true)
+		for v in [Vector2.LEFT,Vector2.UP,Vector2.RIGHT,Vector2.DOWN]:
+			line(center+v*9,center+v*23,mark,1.6)
+		diamond(center,3,mark)
+	txt(p+Vector2(87,39),role,24,INK if selection==i else IVORY)
+	txt(p+Vector2(87,70),first,16,body)
+	txt(p+Vector2(87,93),second,16,body)
 
 func option(i:int,key:String,value:int) -> void:
 	var box := rect(i)
@@ -508,6 +547,13 @@ func _draw() -> void:
 		button(6,"Гости особняка",true)
 		line(o+Vector2(0,429),o+Vector2(394,429),RULE)
 		if notice.is_empty(): txt(o+Vector2(0,631),HINTS[selection],15,SOFT,449)
+	elif page=="training":
+		txt(o+Vector2(0,192),"Тренировка",42)
+		txt(o+Vector2(1,229),"Выбери роль для одиночной игры",17,SOFT)
+		role_card(0,"Шпион","Выполни три задания из шести.","Освой маскировку без соперника.")
+		role_card(1,"Снайпер","Вычисли шпиона среди гостей.","За него играет бот.")
+		line(o+Vector2(0,529),o+Vector2(414,529),RULE)
+		button(2,"В главное меню")
 	elif page=="settings":
 		txt(o+Vector2(0,192),"Настройки",42)
 		for i in PREFS.size():
@@ -532,7 +578,7 @@ func _draw() -> void:
 	var keys := "↑ ↓    Выбор     ·     Enter    ОК     ·     Esc    Назад"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.5.0",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.6.0",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)

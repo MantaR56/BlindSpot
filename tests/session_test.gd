@@ -29,6 +29,8 @@ func test() -> void:
 	expect(spy.front.page=="settings","settings open")
 	spy.front.back()
 	spy.front.activate(0)
+	expect(spy.front.page=="training","training roles")
+	spy.front.activate(0)
 	expect(spy.screen=="training" and spy.hud.visible,"launch training")
 	for i in 3:
 		var pos:Vector2 = spy.SOCIAL[i][0]+Vector2(0,-1.7)

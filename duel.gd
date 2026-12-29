@@ -152,7 +152,29 @@ func _check_ready() -> void:
 		attempts_left = config.attempts
 	_state()
 
+# Offline training reuses the same judgment and outcome rules, without a peer.
+func start_practice(count:int) -> void:
+	phase = "practice"
+	config.npc = count
+	config.minutes = 5
+	attempts_left = config.attempts
+	time_left = config.minutes*60.0
+	spy_index = 0
+
+func practice_tick(dt:float,run) -> void:
+	if phase!="practice": return
+	final_phase = run.final_left>=0
+	final_left = run.final_left
+	if run.finished:
+		_finish(4)
+	elif not final_phase:
+		time_left = maxf(0,time_left-dt)
+		if time_left<=0: _finish(2)
+
 func accuse(index:int) -> void:
+	if phase=="practice" and index>=0 and index<=config.npc:
+		_judge(index)
+		return
 	if is_host or phase!="playing" or index<0 or index>config.npc: return
 	# Include the expected remaining attempts to avoid duplicate clicks.
 	_command(ACCUSE,index,attempts_left)
