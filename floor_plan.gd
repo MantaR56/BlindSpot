@@ -16,6 +16,10 @@ const FRAME := Vector2(1060,680)
 const O := Vector2(336,250)
 const PX := 22.0
 const SIDE := 680
+# Snipers see four extra metres outside each side of the floor.
+const OVERVIEW := 16.0 / PX
+const ESTATE_CENTER := O + Vector2(0,4)*PX
+const OVERVIEW_CENTER := Vector2(336,338)
 const ROOMS := [
 	["Бар",Rect2(-13,-9,7,18),Vector2(-9.5,1.52),"27303e"],
 	["Галерея",Rect2(-6,-9,12,18),Vector2(0,-6.27),"1e3541"],
@@ -57,9 +61,12 @@ func render(game) -> void:
 	var offset := ((canvas.size-FRAME*scale)*.5).round()
 	canvas.draw_rect(Rect2(Vector2.ZERO,canvas.size),Color("020e18c0"))
 	canvas.draw_set_transform(offset,0,Vector2.ONE*scale)
-	frame()
-	var room:String = game.scope.POSTS[game.scope.index][0] if game.scope else game.house.zone(game.player.place)
+	frame(game.scope!=null)
+	var room:String = "Внешний периметр" if game.scope else game.house.zone(game.player.place)
 	text(51,41,room,13,MINT)
+	if game.scope:
+		var inset := OVERVIEW_CENTER-ESTATE_CENTER*OVERVIEW
+		canvas.draw_set_transform(offset+inset*scale,0,Vector2.ONE*scale*OVERVIEW)
 	for entry in ROOMS:
 		var r:Rect2 = entry[1]
 		var rect := Rect2(O+r.position*PX,r.size*PX)
@@ -83,16 +90,18 @@ func render(game) -> void:
 		var active:bool = room==entry[0]
 		var tint := MINT if active else (CORAL if entry[0]=="Архив" else IVORY)
 		var px := 14 if entry[0]=="Музыкальный зал" else 16
+		if game.scope and entry[0]!="Музыкальный зал": px += 2
 		var span := font.get_string_size(entry[0],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+12
 		canvas.draw_rect(Rect2(pos-Vector2(span*.5,12),Vector2(span,24)),Color("06141edb"))
 		text(pos.x-span*.5,pos.y+5,entry[0],px,tint,span,HORIZONTAL_ALIGNMENT_CENTER)
 	if game.scope:
+		canvas.draw_set_transform(offset,0,Vector2.ONE*scale)
 		scope_sheet(game)
 	else:
 		spy_sheet(game)
 	canvas.draw_set_transform(Vector2.ZERO)
 
-func frame() -> void:
+func frame(overview:bool) -> void:
 	canvas.draw_rect(Rect2(Vector2.ZERO,FRAME),PAPER)
 	canvas.draw_rect(Rect2(Vector2(7,7),FRAME-Vector2(14,14)),BRASS,false,1)
 	canvas.draw_rect(Rect2(Vector2(13,13),FRAME-Vector2(26,26)),FINE,false,1)
@@ -107,9 +116,10 @@ func frame() -> void:
 	line(Vector2(659,40),Vector2(659,640),FINE)
 	diamond(Vector2(659,340),4,BRASS)
 	# Scale and compass on the drafting margin.
+	var unit := PX*OVERVIEW if overview else PX
 	for i in 5:
-		canvas.draw_rect(Rect2(51+PX*i,640,PX,4),IVORY if i%2==0 else BRASS)
-	text(169,647,"5 м",12,MUTED)
+		canvas.draw_rect(Rect2(51+unit*i,640,unit,4),IVORY if i%2==0 else BRASS)
+	text(59+5*unit,647,"5 м",12,MUTED)
 	var north := Vector2(611,36)
 	canvas.draw_colored_polygon(PackedVector2Array([north+Vector2.UP*8,north+Vector2(5,6),north+Vector2(0,3),north+Vector2(-5,6)]),GOLD)
 	text(585,41,"С",13,GOLD)
@@ -243,14 +253,15 @@ func player(p:Vector2,angle:float) -> void:
 	canvas.draw_colored_polygon(tri,Color.WHITE)
 	ring(p,14,MINT,1.5)
 
-func sight(p:Vector2,angle:float,span:float) -> void:
+func sight(p:Vector2,angle:float,span:float,overview:=false) -> void:
 	var fan := PackedVector2Array([p])
 	for i in 17:
 		var dir := Vector2.UP.rotated(angle+span*(i-8)/16.)
-		var reach := 56.
+		var reach := 184. if overview else 56.
 		for j in 2:
 			if absf(dir[j])>.001:
 				var edge:float = at(13,17)[j] if dir[j]>0 else at(-13,-9)[j]
+				if overview: edge = OVERVIEW_CENTER[j]+signf(dir[j])*300.
 				reach = minf(reach,maxf(1.,(edge-p[j])/dir[j]))
 		fan.append(p+dir*reach)
 	canvas.draw_colored_polygon(fan,Color("87e9cd45"))
@@ -299,23 +310,45 @@ func spy_sheet(game) -> void:
 	text(SIDE+179,600,"Вход закрыт",15,IVORY)
 
 func scope_sheet(game) -> void:
-	title("Позиции снайпера")
-	for i in game.scope.POSTS.size():
-		var post = game.scope.POSTS[i]
-		var p := O+Vector2(post[1].x,post[1].z)*PX
-		var current:bool = i==game.scope.index
-		var color := MINT if current else GOLD
-		var y:int = 175+i*54
-		if current:
-			sight(p,-game.yaw,deg_to_rad(game.camera.fov))
-			ring(p,18,MINT,1.7)
-			canvas.draw_rect(Rect2(SIDE+4,y-22,334,44),Color("204047"))
-		badge(p,i,color)
-		badge(Vector2(SIDE+21,y),i,color)
-		text(SIDE+49,y+6,post[0],17,MINT if current else IVORY)
-		if current: text(921,y+5,"Сейчас",14,MINT,80,HORIZONTAL_ALIGNMENT_RIGHT)
-		line(Vector2(SIDE+6,y+27),Vector2(1019,y+27),FINE)
-	text(SIDE+8,578,"1–7",16,GOLD)
-	text(SIDE+86,578,"Выбрать позицию",16,IVORY)
-	text(SIDE+8,611,"Q / E",16,GOLD)
-	text(SIDE+86,611,"Сменить ракурс",16,IVORY)
+	var cam:Camera3D = game.camera
+	var unit := PX*OVERVIEW
+	var path := PackedVector2Array()
+	for corner in 4:
+		var angle := corner*PI*.5
+		var pivot := OVERVIEW_CENTER+Vector2(13,13).rotated(angle)*unit
+		for i in 13:
+			path.append(pivot+Vector2.from_angle(angle+PI*i/24.)*4.*unit)
+	path.append(path[0])
+	canvas.draw_polyline(path,Color("193c45"),6,true)
+	canvas.draw_polyline(path,Color("6cb7ae"),1.5,true)
+	for side in 4:
+		var dir := Vector2.UP.rotated(side*PI*.5)
+		for j in range(-5,6):
+			var mark := OVERVIEW_CENTER+(dir*17+dir.orthogonal()*j*2.5)*unit
+			if j==0: diamond(mark,4,MINT)
+			else: line(mark-dir*3,mark+dir*3,GLASS)
+	var p := OVERVIEW_CENTER+Vector2(cam.position.x,cam.position.z-4)*unit
+	# Camera FOV is vertical in KEEP_HEIGHT mode. Show its horizontal spread.
+	var half_angle := tan(deg_to_rad(cam.fov)*.5)
+	if cam.keep_aspect==Camera3D.KEEP_HEIGHT: half_angle *= canvas.size.aspect()
+	sight(p,-game.yaw,2*atan(half_angle),true)
+	player(p,-game.yaw)
+	title("Снайпер   /   Обзор")
+	canvas.draw_rect(Rect2(SIDE+6,150,333,88),Color("17323b"))
+	canvas.draw_rect(Rect2(SIDE+6,150,3,88),MINT)
+	text(SIDE+22,184,game.scope.facade(game),21,IVORY)
+	text(SIDE+22,216,("Высота   %.1f м" % cam.position.y).replace(".",","),16,MINT)
+	text(SIDE+188,216,"Меток   %d" % game.scope.marks.size(),16,MINT)
+	var rows := [
+		["A  /  D","Вдоль фасада"],["W  /  S","Выше или ниже"],
+		["Shift","Ускориться"],["ПКМ","Оптический прицел"],
+		["Колесо","Изменить зум"],["ЛКМ","Поставить / снять метку"],
+		["R","Снять все метки"],["Пробел","Удерживать для обвинения"]
+	]
+	for i in rows.size():
+		var y := 273+i*40
+		text(SIDE+8,y,rows[i][0],15,GOLD)
+		text(SIDE+98,y,rows[i][1],15,IVORY)
+		line(Vector2(SIDE+6,y+14),Vector2(1019,y+14),FINE)
+	text(SIDE+8,601,"Контур виден сквозь стены.",15,MINT)
+	text(SIDE+8,625,"Для обвинения нужен прямой обзор.",15,MUTED)

@@ -106,7 +106,17 @@ func test() -> void:
 	host.yaw = PI
 	tick(184,true)
 	expect(host.run.done[3],"signal seen")
-	place(9.5,14.2)
+	# Choose a free approach instead of teleporting into an occupied NPC spot.
+	var best := -1.0
+	var approach := 9.5
+	for x in [9.5,8.85,10.15]:
+		var gap := INF
+		for a in host.people:
+			if a!=host.player: gap = minf(gap,a.place.distance_to(Vector2(x,14.32)))
+		if gap>best:
+			best = gap
+			approach = x
+	place(approach,14.32)
 	tick(1,true)
 	tick(3)
 	tick(1,true)

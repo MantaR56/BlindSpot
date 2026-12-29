@@ -46,7 +46,12 @@ func test() -> void:
 	spy.front.back()
 	spy.front.activate(1)
 	expect(spy.front.page=="lobby" and spy.duel.is_host,"host lobby")
-	root.add_child(sniper)
+	# Separate clients must not raycast against the other copy of the estate.
+	var client := SubViewport.new()
+	client.size = Vector2i(1280,720)
+	client.own_world_3d = true
+	root.add_child(client)
+	client.add_child(sniper)
 	sniper.set_process(false)
 	sniper.set_physics_process(false)
 	sniper.front.activate(2)
@@ -76,7 +81,7 @@ func test() -> void:
 	for guest in spy.people:
 		if guest!=spy.player: guest.position = Vector3(10,0,2)
 	await tick()
-	sniper.scope.move_post(sniper,0)
+	sniper.scope.recenter(sniper)
 	sniper.camera.look_at(spy.player.position+Vector3.UP*1.1)
 	var index:int = spy.stream.order.find(0)
 	expect(sniper.scope.pick(sniper)==index,"reticle target")

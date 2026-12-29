@@ -1,17 +1,20 @@
 extends RefCounted
 
-# A viewpoint stays fixed while the player pans and changes the lens.
-const POSTS := [
-	["Галерея", Vector3(-4.9,3.54,8.35), Vector3(0,1.22,-1.7)],
-	["Бар", Vector3(-12.2,3.48,7.8), Vector3(-9.8,1.27,-3.6)],
-	["Библиотека", Vector3(12.1,3.48,-2.62), Vector3(9.7,1.22,4.6)],
-	["Салон", Vector3(-12.15,3.54,9.74), Vector3(-9.5,1.2,13.8)],
-	["Зимний сад", Vector3(4.95,3.52,9.75), Vector3(-.2,1.19,13.6)],
-	["Музыкальный зал", Vector3(12.12,3.5,9.7), Vector3(9.3,1.2,13.65)],
-	["Галерея", Vector3(4.92,3.5,-8.22), Vector3(0,1.24,2.1)],
-]
+const Outlines = preload("res://outlines.gd")
 const HOLD := .85
-var index := 0
+const ARC := 2.0*PI
+const SIDE := 26.0+ARC
+const BASE := 58.0
+const GOLD := Color("ffcb80")
+const INK := Color("0d192bf0")
+const LIGHT := Color("fff4db")
+const MINT := Color("83dbc3")
+const CORAL := Color("ff9370")
+var track := 3.0
+var height := 3.0
+var optics := false
+var magnification := 2.5
+var outlines := Outlines.new()
 var aim := -1
 var marks := {}
 var accusing := -1
@@ -20,15 +23,66 @@ var released := true
 var notice := 0.0
 var tries := 0
 
-func move_post(game,number:int) -> void:
-	index = posmod(number,POSTS.size())
-	game.camera.position = POSTS[index][1]
-	game.camera.look_at(POSTS[index][2])
-	game.yaw = game.camera.rotation.y
-	game.pitch = game.camera.rotation.x
-	game.camera.fov = 58.0
+func setup(game) -> void:
+	outlines.setup(game)
+	start_view(game)
+
+func start_view(game) -> void:
+	recenter(game)
+	game.yaw -= .25
+	move(game,0,0)
+
+func close(game) -> void:
+	outlines.clear_all(game)
+	game.house.facade(game.camera,false)
+
+# Each side consists of 26 m of straight track and a 4 m radius quarter circle.
+func turn() -> float:
+	var t := fposmod(track+13.0,SIDE*4.0)
+	return floorf(t/SIDE)*PI*.5+maxf(0.0,fmod(t,SIDE)-26.0)/4.0
+
+func facade(_game) -> String:
+	return ["Северный фасад","Западный фасад","Южный фасад","Восточный фасад"][posmod(roundi(turn()/(PI*.5)),4)]
+
+func recenter(game) -> void:
+	game.yaw = PI+turn()
+	game.pitch = -.16
+	optics = false
+	magnification = 2.5
+	game.camera.fov = BASE
+	move(game,0,0)
 	aim = -1
 	cancel()
+
+func move(game,along:float,rise:float) -> void:
+	var old := turn()
+	track = fposmod(track+along,SIDE*4.0)
+	height = clampf(height+rise,1.65,4.1)
+	var t := fposmod(track+13.0,SIDE*4.0)
+	var u := fmod(t,SIDE)
+	var p := Vector3(13-minf(u,26),height,-13)
+	p += Vector3.FORWARD.rotated(Vector3.UP,maxf(0,u-26)/4)*4
+	game.camera.position = Vector3(0,0,4)+p.rotated(Vector3.UP,floorf(t/SIDE)*PI*.5)
+	var base := PI+turn()
+	game.yaw = base+clampf(wrapf(game.yaw-PI-old,-PI,PI),-1.22,1.22)
+	game.pitch = clampf(game.pitch,-1.15,.22)
+	game.camera.rotation = Vector3(game.pitch,game.yaw,0)
+	game.house.facade(game.camera)
+
+func update(game,dt:float) -> void:
+	var plan := Input.is_physical_key_pressed(KEY_TAB)
+	if not game.paused and not plan:
+		var dx := int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
+		var dy := int(Input.is_physical_key_pressed(KEY_W))-int(Input.is_physical_key_pressed(KEY_S))
+		var speed := 14.0 if Input.is_physical_key_pressed(KEY_SHIFT) else (3.0 if optics else 7.5)
+		move(game,dt*dx*speed,dt*dy*2.7)
+		var target := rad_to_deg(2*atan(tan(deg_to_rad(BASE*.5))/magnification)) if optics else BASE
+		game.camera.fov = lerpf(game.camera.fov,target,1-exp(-20*dt))
+		tick(game,dt,Input.is_physical_key_pressed(KEY_SPACE))
+	else:
+		cancel()
+		aim = -1
+	outlines.sync(game,marks,aim)
 
 func cancel() -> void:
 	elapsed = 0.0
@@ -36,47 +90,55 @@ func cancel() -> void:
 	released = false
 
 func handle(game,e:InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo:
-		match e.physical_keycode:
-			KEY_Q: move_post(game,index-1)
-			KEY_E: move_post(game,index+1)
-			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7: move_post(game,e.physical_keycode-KEY_1)
+	if Input.is_physical_key_pressed(KEY_TAB): return
+	if e is InputEventKey and e.pressed and e.physical_keycode==KEY_R:
+		marks.clear()
 	if e is InputEventMouseButton and e.pressed:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT:
+				aim = pick(game)
 				if aim>=0:
 					if marks.has(aim): marks.erase(aim)
 					else: marks[aim] = true
-			MOUSE_BUTTON_MIDDLE: move_post(game,index)
-			MOUSE_BUTTON_WHEEL_UP: game.camera.fov = maxf(13,game.camera.fov-4)
-			MOUSE_BUTTON_WHEEL_DOWN: game.camera.fov = minf(74,game.camera.fov+4)
+			MOUSE_BUTTON_RIGHT: optics = not optics
+			MOUSE_BUTTON_MIDDLE: recenter(game)
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				if not optics and e.button_index==MOUSE_BUTTON_WHEEL_UP:
+					optics = true
+				elif optics:
+					magnification = clampf(magnification+(.5 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -.5),1,6)
+					if magnification<=1:
+						optics = false
+						magnification = 1.5
 
 func visible_at(game,p:Vector3) -> bool:
 	if not game.camera.is_position_in_frustum(p): return false
-	var ray := PhysicsRayQueryParameters3D.create(game.camera.position,p,1|8)
+	var ray := PhysicsRayQueryParameters3D.create(game.camera.position,p,1|8,game.house.facade_exclude)
 	return game.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 func pick(game) -> int:
-	# Compare the reticle with the visible body, breaking ties in favour of the nearer guest.
 	var camera:Camera3D = game.camera
-	var best := INF
+	var nearest := INF
 	var choice := -1
 	var center:Vector2 = game.hud.size*.5
 	for i in game.people.size():
-		var p:Vector3 = game.people[i].position+Vector3.UP*(.83 if game.people[i].seated else 1.1)
+		var a = game.people[i]
+		var p:Vector3 = a.position
 		if camera.is_position_behind(p): continue
-		var point := camera.unproject_position(p)
-		var dy := absf(point.y-camera.unproject_position(p+Vector3.UP*.58).y)
-		var offset := point-center
-		offset.y = maxf(0,absf(offset.y)-dy)
-		var radius := maxf(10,dy*.43)
-		if offset.length()>radius: continue
-		var score := offset.length()/radius+camera.position.distance_to(p)*.04
-		if score<best and visible_at(game,p):
+		var distance := camera.position.distance_to(p)
+		if distance>=nearest: continue
+		var low:Vector3 = p+Vector3.UP*(.61 if a.seated else .22)
+		var high:Vector3 = p+Vector3.UP*(1.32 if a.seated else 1.72)
+		var start := camera.unproject_position(low)
+		var end := camera.unproject_position(high)
+		var hit := Geometry2D.get_closest_point_to_segment(center,start,end)
+		var radius := maxf(4,start.distance_to(end)*.225/(high.y-low.y))
+		if center.distance_to(hit)>radius: continue
+		var weight := clampf((start.y-hit.y)/maxf(1,start.y-end.y),0,1)
+		if visible_at(game,low.lerp(high,weight)):
 			choice = i
-			best = score
+			nearest = distance
 	return choice
-
 func tick(game,dt:float,hold:bool) -> void:
 	if tries>game.duel.attempts_left: notice = 2.4
 	tries = game.duel.attempts_left
@@ -97,36 +159,64 @@ func tick(game,dt:float,hold:bool) -> void:
 		game.duel.accuse(accusing)
 		cancel()
 
+func stroke(hud,a:Vector2,b:Vector2,tint:Color,width:=1.25) -> void:
+	hud.draw_line(a,b,INK,width+2,true)
+	hud.draw_line(a,b,tint,width,true)
+
+func reticle(hud,c:Vector2) -> void:
+	var tint := MINT if aim>=0 else LIGHT
+	var radius := c.y*.87
+	if optics:
+		# Soft rim leaves peripheral motion visible outside the calibrated lens.
+		for i in 12:
+			var w := radius*.022
+			hud.draw_arc(c,radius+w*(i+.5),0,TAU,180,Color(.012,.026,.057,.06+i*.052),w+.6,true)
+		var outer := radius*1.264
+		var far := c.length()
+		hud.draw_arc(c,(far+outer)*.5,0,TAU,192,Color(.012,.026,.057,.69),far-outer+1,true)
+		hud.draw_arc(c,radius,0,TAU,192,INK,5,true)
+		hud.draw_arc(c,radius-1,0,TAU,192,GOLD,1,true)
+		for i in 72:
+			var v := Vector2.RIGHT.rotated(i*TAU/72)
+			hud.draw_line(c+v*(radius-4),c+v*(radius-(15 if i%3==0 else 8)),GOLD,1,true)
+	for v in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		if optics:
+			stroke(hud,c+v*9,c+v*(radius-19),tint,1)
+			stroke(hud,c+v*(radius*.68),c+v*(radius-18),GOLD,3)
+			for j in range(1,8):
+				var mid:Vector2 = c+v*(radius*.079*j)
+				var d:Vector2 = v.orthogonal()*(6 if j%2==0 else 3)
+				stroke(hud,mid-d,mid+d,tint,1)
+		else:
+			stroke(hud,c+v*8,c+v*24,tint,1.5)
+			hud.draw_arc(c,32,v.angle()-.24,v.angle()+.24,14,GOLD,1.6,true)
+	hud.draw_circle(c,3,INK,true,-1,true)
+	hud.draw_circle(c,1.8,CORAL if aim<0 else MINT,true,-1,true)
+	if elapsed>0: hud.draw_arc(c,37,-PI/2,-PI/2+TAU*elapsed/HOLD,64,CORAL,4,true)
+
 func draw(hud,game) -> void:
-	var center:Vector2 = hud.size*.5
-	var ink := Color("0d192bf0")
-	var gold := Color("ffcb80")
-	var ivory := Color("fff4db")
-	var mint := Color("83dbc3")
-	var coral := Color("ff9370")
-	hud.draw_rect(Rect2(24,22,316,92),ink)
-	hud.line_at(45,51,"С Н А Й П Е Р     /     %02d   ИЗ   %02d" % [index+1,POSTS.size()],gold,14)
-	hud.line_at(44,91,POSTS[index][0],ivory,23)
-	hud.draw_rect(Rect2(hud.size.x-260,22,236,64),ink)
-	hud.line_at(hud.size.x-242,48,"Попытки    %d / %d" % [game.duel.attempts_left,game.duel.config.attempts],mint,17)
-	hud.line_at(hud.size.x-242,70,"Отмечено    %d" % marks.size(),ivory,14)
+	var c:Vector2 = hud.size*.5
+	reticle(hud,c)
+	hud.draw_rect(Rect2(24,22,280,86),INK)
+	hud.draw_rect(Rect2(24,22,3,86),GOLD)
+	hud.line_at(44,49,"С Н А Й П Е Р      /      %.1f×" % (tan(deg_to_rad(BASE*.5))/tan(deg_to_rad(game.camera.fov*.5))),GOLD,14)
+	hud.line_at(44,87,facade(game),LIGHT,21)
+	hud.draw_rect(Rect2(hud.size.x-260,22,236,74),INK)
+	hud.line_at(hud.size.x-242,51,"Попытки    %d / %d" % [game.duel.attempts_left,game.duel.config.attempts],MINT,17)
+	hud.line_at(hud.size.x-242,79,"Метки    %02d      R   Снять все" % marks.size(),GOLD,14)
 	for id in marks:
-		var head:Vector3 = game.people[id].position+Vector3.UP*(1.84 if game.people[id].seated else 2.15)
-		if not visible_at(game,head): continue
+		var head:Vector3 = game.people[id].position+Vector3.UP*(1.72 if game.people[id].seated else 2.08)
+		if not game.camera.is_position_in_frustum(head): continue
 		var pt:Vector2 = game.camera.unproject_position(head)
-		hud.draw_circle(pt,13,ink)
-		hud.line_at(pt.x-8,pt.y+5,"%02d" % (id+1),gold,13)
-	var tint := gold if aim>=0 else ivory
-	for dir in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-		hud.draw_line(center+dir*11,center+dir*29,ink,4,true)
-		hud.draw_line(center+dir*11,center+dir*29,tint,1.6,true)
-	hud.draw_circle(center,2.5,tint,true,-1,true)
+		if pt.y<106 or pt.y>hud.size.y-90 or pt.distance_to(c)<44: continue
+		hud.draw_circle(pt,13,INK)
+		hud.draw_arc(pt,13,0,TAU,32,GOLD,1,true)
+		hud.line_at(pt.x-8,pt.y+5,"%02d" % (id+1),GOLD,13)
 	if aim>=0:
-		hud.draw_rect(Rect2(center+Vector2(-28,39),Vector2(56,24)),ink)
-		hud.center(center.y+56,"№ %02d" % (aim+1),gold,14)
-	if elapsed>0: hud.draw_arc(center,35,-PI/2,-PI/2+TAU*elapsed/HOLD,64,coral,4,true)
+		hud.draw_rect(Rect2(c+Vector2(34,31),Vector2(60,25)),INK)
+		hud.line_at(c.x+44,c.y+49,"№ %02d" % (aim+1),GOLD if marks.has(aim) else MINT,14)
 	if notice>0:
-		hud.draw_rect(Rect2(center.x-200,102,400,40),ink)
-		hud.center(128,"Ошибка. Это был гость.",coral,16)
-	hud.draw_rect(Rect2(center.x-453,hud.size.y-74,906,46),ink)
-	hud.center(hud.size.y-45,"Q / E   Ракурс       Колесо   Зум       ЛКМ   Метка       Удерживай пробел на цели для обвинения",ivory,16)
+		hud.draw_rect(Rect2(c.x-200,102,400,40),INK)
+		hud.center(128,"Ошибка. Это был гость.",CORAL,16)
+	hud.draw_rect(Rect2(c.x-490,hud.size.y-70,980,44),INK)
+	hud.center(hud.size.y-42,"A D   Вдоль стен      W S   Высота      Shift   Быстрее      ПКМ   Оптика      Колесо   Зум      ЛКМ   Метка      Пробел   Обвинить",LIGHT,15)

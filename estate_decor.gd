@@ -26,6 +26,7 @@ static func lamp(h,at:Vector3,tint:String,energy:float,radius:float) -> void:
 	h.add_child(l)
 
 static func panel(h,p:Vector3,w:float,angle:float,art:String) -> void:
+	h.building_side = h.exterior(p)
 	Detail.frame(h,p,w,angle,art=="sky")
 	var f := Vector3.BACK.rotated(Vector3.UP,angle)
 	var right := Vector3.RIGHT.rotated(Vector3.UP,angle)
@@ -40,6 +41,7 @@ static func panel(h,p:Vector3,w:float,angle:float,art:String) -> void:
 		h.box(p+f*.063-Vector3.UP*1.595,Vector3(w+.06,.106,.28),"stone",angle)
 	else:
 		h.box(p-Vector3.UP*1.73+f*.068,Vector3(.46,.104,.047),h.BRASS,angle)
+	h.building_side = 1
 
 static func palm(h,x:float,z:float,sz:=1.0) -> void:
 	var base := Vector3(x,0,z)
@@ -146,6 +148,7 @@ static func lounge(h) -> void:
 	h.salon(-9.5,11.26)
 
 static func cabinet(h,x:float,z:float,bottles:bool) -> void:
+	h.building_side = h.exterior(Vector3(x,0,z))
 	var face := -signf(z)
 	h.box(Vector3(x,2.77,z),Vector3(1.49,3.21,.075),"mahogany")
 	h.solid(Vector3(x,2.77,z+face*.097),Vector3(1.49,3.21,.24),8)
@@ -172,6 +175,7 @@ static func cabinet(h,x:float,z:float,bottles:bool) -> void:
 				h.box(p+Vector3.UP*height*.5,Vector3(.155,height,.167),palette[(row*row+i+int(x))%5])
 				for sy in [.12,height-.07]:
 					h.box(p+Vector3.UP*sy,Vector3(.158,.024,.174),h.BRASS)
+	h.building_side = 1
 
 static func setup(h) -> void:
 	# Axes line up with the existing three wings. New openings leave both

@@ -101,6 +101,7 @@ static func frame(h,p:Vector3,w:float,angle:float,window:bool) -> void:
 		h.box(p+f*.19+Vector3.UP*1.543,Vector3(w*.47,.019,.082),"cove",angle)
 
 static func sconce(h,x:float,z:float,angle:float) -> void:
+	h.building_side = h.exterior(Vector3(x,0,z))
 	var right:=Vector3.RIGHT.rotated(Vector3.UP,angle)
 	var f:=Vector3.BACK.rotated(Vector3.UP,angle)
 	var p:=Vector3(x,2.65,z)
@@ -113,6 +114,7 @@ static func sconce(h,x:float,z:float,angle:float) -> void:
 		h.box(a-Vector3.UP*ht*.5,Vector3(.072,.041,.126),h.BRASS,angle)
 	for y in [-.49,.49]:
 		h.instance(p+Vector3.UP*y+f*.061,Vector3(.152,.152,.073),h.BRASS,Basis(Vector3.UP,angle)*Basis(Vector3.BACK,PI/4))
+	h.building_side = 1
 
 static func pilaster(h,x:float,z:float,angle:float) -> void:
 	var f:=Vector3.BACK.rotated(Vector3.UP,angle)

@@ -200,7 +200,7 @@ func draw_speakers(hud,game) -> void:
 		if a.hub<0 or a.action not in ["talk","sit_talk"] or not a.body.visible: continue
 		var pos:Vector3 = a.position+a.body.position+Vector3.UP*(1.60 if a.seated else 2.03)
 		if not camera.is_position_in_frustum(pos) or camera.position.distance_squared_to(pos)>256: continue
-		var ray := PhysicsRayQueryParameters3D.create(camera.position,pos,1|8)
+		var ray := PhysicsRayQueryParameters3D.create(camera.position,pos,1|8,game.house.facade_exclude if game.scope else [])
 		if not game.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(): continue
 		var pt := camera.unproject_position(pos).round()
 		if game.scope and game.scope.marks.has(a.pid): pt.x += 30

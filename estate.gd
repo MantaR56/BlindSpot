@@ -29,11 +29,54 @@ const INK := "142535"
 const SEA := "225154"
 const CREAM := "dfc798"
 
+# Exterior walls and their attached decorations share a render layer per side.
+# Keep physics bodies intact for movement and interior cameras. Sniper sight
+# queries ignore only the near sides removed by that camera's cutaway.
+const NORTH := 1 << 9
+const EAST := 1 << 10
+const SOUTH := 1 << 11
+const WEST := 1 << 12
+const SHELL := NORTH | EAST | SOUTH | WEST
+var building_side := 1
+var facade_bodies := {NORTH:[], EAST:[], SOUTH:[], WEST:[]}
+var facade_exclude: Array[RID] = []
+var cut_sides := 0
+
+func facade(camera:Camera3D, enabled:=true) -> void:
+	var mask := 0
+	if enabled:
+		var p := camera.position
+		# Include the panel depth before passing a corner, so both faces
+		# open on the curve and close behind the observer.
+		if p.z < -8.2: mask |= NORTH
+		if p.x > 12.45: mask |= EAST
+		if p.z > 16.44: mask |= SOUTH
+		if p.x < -12.45: mask |= WEST
+	if mask == cut_sides: return
+	cut_sides = mask
+	camera.cull_mask = (camera.cull_mask | SHELL) & ~mask
+	facade_exclude.clear()
+	for side in facade_bodies:
+		if mask & side: facade_exclude.append_array(facade_bodies[side])
+
+func exterior(at:Vector3) -> int:
+	if at.z <= -8.8: return NORTH
+	if at.z >= 16.8: return SOUTH
+	if at.x <= -12.8: return WEST
+	if at.x >= 12.8: return EAST
+	return 1
+
+func cornice() -> void:
+	# Narrow edge strips keep the open floor and roof legible from outside.
+	for row in [[-.24,.34,INK],[-.424,.033,BRASS],[-.058,.03,BRASS],[5.205,.34,INK],[5.022,.03,BRASS],[5.389,.031,BRASS]]:
+		var width := 28.1 if row[0]>0 else 26.4
+		box(Vector3(0,row[0],4),Vector3(width,row[1],width),row[2])
+
 func box(at: Vector3, size: Vector3, dye: String, rot := 0.0) -> void:
 	instance(at,size,dye,Basis(Vector3.UP,rot))
 
 func instance(at:Vector3,size:Vector3,dye:String,basis:Basis,shape:="box") -> void:
-	var key := dye+"|"+shape
+	var key := dye+"|"+shape+"|"+str(building_side)
 	if not batches.has(key):
 		batches[key] = []
 		batch_shapes[key] = shape
@@ -43,6 +86,7 @@ func solid(at: Vector3, size: Vector3, layer := 1) -> void:
 	var b := StaticBody3D.new()
 	b.collision_layer = layer
 	b.position = at
+	if building_side != 1: facade_bodies[building_side].append(b.get_rid())
 	var shape := CollisionShape3D.new()
 	var cube := BoxShape3D.new()
 	cube.size = size
@@ -79,6 +123,7 @@ func finish_material(dye:String) -> Material:
 	return mat
 
 func bake() -> void:
+	var materials := {}
 	for key in batches:
 		var m := MultiMesh.new()
 		m.transform_format = MultiMesh.TRANSFORM_3D
@@ -110,7 +155,10 @@ func bake() -> void:
 		for i in m.instance_count:
 			m.set_instance_transform(i,batches[key][i])
 		var draw := MultiMeshInstance3D.new()
-		draw.material_override = finish_material(key.get_slice("|",0))
+		var dye:String = key.get_slice("|",0)
+		if not materials.has(dye): materials[dye] = finish_material(dye)
+		draw.material_override = materials[dye]
+		draw.layers = int(key.get_slice("|",2))
 		draw.multimesh = m
 		draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(draw)
@@ -118,6 +166,7 @@ func bake() -> void:
 	batch_shapes.clear()
 
 func wall(x: float,z: float,w: float,d: float,paint:="silk") -> void:
+	building_side = exterior(Vector3(x,2.5,z))
 	solid(Vector3(x,2.5,z),Vector3(w,5,d))
 	box(Vector3(x,2.5,z),Vector3(w,5,d),paint)
 	box(Vector3(x,.575,z),Vector3(w+.032,.92,d+.032),"panels")
@@ -127,6 +176,7 @@ func wall(x: float,z: float,w: float,d: float,paint:="silk") -> void:
 	for y in [.12,1.05,4.55]:
 		box(Vector3(x,y,z),Vector3(w+.065,.12,d+.065),WALNUT)
 		box(Vector3(x,y+.075,z),Vector3(w+.08,.033,d+.08),BRASS)
+	building_side = 1
 
 func sign_at(txt:String,pos:Vector3,angle:=0.0) -> void:
 	var l := Label3D.new()
@@ -200,6 +250,7 @@ func setup() -> void:
 	solid(Vector3(9.5,1.5,-3.5),Vector3(2.84,3,.18),4)
 	box(Vector3(9.5,3.4,-3.5),Vector3(2.8,.84,.27),INK)
 	sign_at("ПЕРСОНАЛ",Vector3(9.5,3.37,-3.34))
+	building_side = NORTH
 	for x in [7.5,9.5,11.5]:
 		for i in 6:
 			box(Vector3(x,.34+i*.62,-8.55),Vector3(1.94,.09,.55),WALNUT)
@@ -208,6 +259,7 @@ func setup() -> void:
 		spot(Vector2(x,-7),Vector2(x,-9),"inspect")
 	walls.append(Rect2(6.3,-9,6.7,.74))
 	solid(Vector3(9.5,2,-8.65),Vector3(6,4,.72),8)
+	building_side = 1
 	for x in [-10,-3,0,3]:
 		DECOR.panel(self,Vector3(x,2.77,-8.84),2.48,0,"vista")
 		spot(Vector2(x,-7),Vector2(x,-9),"inspect")
@@ -270,6 +322,7 @@ func setup() -> void:
 		spot(p-Vector2(0,1.32),targets[5],"visit")
 	for x in [-.54,.54]: spot(Vector2(x,15.72),targets[3],"look")
 	preload("res://reception_decor.gd").setup(self)
+	cornice()
 	bake()
 	for restricted in [false,true]:
 		var grid := AStarGrid2D.new()

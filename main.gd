@@ -92,7 +92,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.4.0 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.5.0 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -113,6 +113,7 @@ func apply_preferences() -> void:
 			get_window().mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 
 func reset_world(count:int) -> void:
+	if scope: scope.close(self)
 	party.reset()
 	house.occupied_hubs.clear()
 	house.resident = seed_value%2
@@ -261,7 +262,7 @@ func begin_round() -> void:
 		camera_tick(0.0)
 	else:
 		scope = Scope.new()
-		scope.move_post(self,0)
+		scope.setup(self)
 
 func tick_duel(dt:float) -> void:
 	duel.tick(dt)
@@ -289,7 +290,7 @@ func tick_duel(dt:float) -> void:
 				if not viewer.apply(self,packet):
 					home("Ошибка синхронизации матча")
 					return
-				if first: scope.move_post(self,0)
+				if first: scope.start_view(self)
 	if duel.phase=="result" and (not paused or hud.selection>=2):
 		pause_game(true)
 
@@ -310,7 +311,9 @@ func pause_game(state:bool) -> void:
 	looking = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if state else Input.MOUSE_MODE_CAPTURED
 	if player and player.body.sound and not in_match(): player.body.sound.stream_paused = state
-	if scope: scope.cancel()
+	if scope:
+		scope.cancel()
+		scope.outlines.sync(self,scope.marks,scope.aim)
 	hud.menu_open(state)
 	hud.queue_redraw()
 
@@ -479,8 +482,7 @@ func camera_tick(delta:float) -> void:
 		if dx or dy: look(Vector2(dx,dy)*delta*650.0)
 		if not looking: orbit = lerpf(orbit,0,1.0-exp(-12*delta))
 	if scope:
-		camera.rotation = Vector3(clampf(pitch,-1.45,.2),yaw,0)
-		if not paused: scope.tick(self,delta,Input.is_physical_key_pressed(KEY_SPACE) and not Input.is_physical_key_pressed(KEY_TAB))
+		scope.update(self,delta)
 		return
 	var back := Vector3.BACK.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw+orbit)
 	if viewer and viewer.target<0:

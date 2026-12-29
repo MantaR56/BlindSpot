@@ -25,7 +25,9 @@ static func setup(h) -> void:
 	for i in 3:
 		lathe(h,table+Vector3(.19*i-.17,0,.05*(i%2)),[[.018,.113,.02,GOLD],[.036,.094,.018,WOOD]])
 	envelope(h,Vector3(-9.49,.742,14.04),-.22)
+	h.building_side = h.SOUTH
 	clock(h)
+	h.building_side = 1
 	observatory(h)
 	music(h)
 	library(h)
@@ -106,6 +108,12 @@ static func clock(h) -> void:
 			h.box(p+Vector3((1.24-.07*i)*s,.15-.1*i,0),Vector3(1.03-.14*i,.05,.06),GOLD)
 
 static func observatory(h) -> void:
+	# The window console is visible from both sides in a facade cutaway.
+	h.box(Vector3(0,.565,16.627),Vector3(1.7,1.13,.37),"mahogany")
+	for y in [.08,1.054]:
+		h.box(Vector3(0,y,16.627),Vector3(1.74,.043,.39),GOLD)
+	for x in [-.79,.79]:
+		h.box(Vector3(x,.565,16.627),Vector3(.034,1.04,.385),GOLD)
 	h.box(Vector3(0,1.161,16.604),Vector3(3.75,.086,.402),"stone")
 	h.box(Vector3(0,1.134,16.396),Vector3(3.778,.036,.023),GOLD)
 	var p := Vector3(-.67,1.205,16.51)
@@ -130,6 +138,7 @@ static func observatory(h) -> void:
 
 # A gilded lyre on the wall leads to the cipher in the open score.
 static func music(h) -> void:
+	h.building_side = h.SOUTH
 	var p := Vector3(9.5,2.77,16.627)
 	lathe(h,p,[[0,1.99,.09,WOOD],[.051,1.955,.028,GOLD],[.085,1.85,.044,NIGHT]],Basis(SIDE,-PI*.5))
 	p.z -= .145
@@ -156,6 +165,7 @@ static func music(h) -> void:
 		var x := i*.078
 		rod(h,p+Vector3(x,.398,0),p+Vector3(x,-.602+x*x*.71,0),.014,"cove")
 		bead(h,p+Vector3(x,.448,0),Vector3(.041,.062,.041))
+	h.building_side = 1
 	# Three wax seals and engraved vertical bars are clues, not playable notes.
 	for i in 3:
 		var q := Vector3(9.15+.215*i,1.288-.047*i,16.056)
