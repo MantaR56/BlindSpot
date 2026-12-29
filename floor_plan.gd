@@ -61,10 +61,12 @@ func render(game) -> void:
 	var offset := ((canvas.size-FRAME*scale)*.5).round()
 	canvas.draw_rect(Rect2(Vector2.ZERO,canvas.size),Color("020e18c0"))
 	canvas.draw_set_transform(offset,0,Vector2.ONE*scale)
-	frame(game.scope!=null)
+	var replay:bool = game.review.active
+	frame(game.scope!=null and not replay,replay)
 	var room:String = "Внешний периметр" if game.scope else game.house.zone(game.player.place)
+	if replay: room = game.house.zone(game.review.frames[game.review.row()][game.review.spy])
 	text(51,41,room,13,MINT)
-	if game.scope:
+	if game.scope and not replay:
 		var inset := OVERVIEW_CENTER-ESTATE_CENTER*OVERVIEW
 		canvas.draw_set_transform(offset+inset*scale,0,Vector2.ONE*scale*OVERVIEW)
 	for entry in ROOMS:
@@ -94,14 +96,16 @@ func render(game) -> void:
 		var span := font.get_string_size(entry[0],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+12
 		canvas.draw_rect(Rect2(pos-Vector2(span*.5,12),Vector2(span,24)),Color("06141edb"))
 		text(pos.x-span*.5,pos.y+5,entry[0],px,tint,span,HORIZONTAL_ALIGNMENT_CENTER)
-	if game.scope:
+	if replay:
+		review_sheet(game)
+	elif game.scope:
 		canvas.draw_set_transform(offset,0,Vector2.ONE*scale)
 		scope_sheet(game)
 	else:
 		spy_sheet(game)
 	canvas.draw_set_transform(Vector2.ZERO)
 
-func frame(overview:bool) -> void:
+func frame(overview:bool,replay:=false) -> void:
 	canvas.draw_rect(Rect2(Vector2.ZERO,FRAME),PAPER)
 	canvas.draw_rect(Rect2(Vector2(7,7),FRAME-Vector2(14,14)),BRASS,false,1)
 	canvas.draw_rect(Rect2(Vector2(13,13),FRAME-Vector2(26,26)),FINE,false,1)
@@ -123,7 +127,7 @@ func frame(overview:bool) -> void:
 	var north := Vector2(611,36)
 	canvas.draw_colored_polygon(PackedVector2Array([north+Vector2.UP*8,north+Vector2(5,6),north+Vector2(0,3),north+Vector2(-5,6)]),GOLD)
 	text(585,41,"С",13,GOLD)
-	text(482,648,"TAB    Закрыть план",13,MUTED)
+	if not replay: text(482,648,"TAB    Закрыть план",13,MUTED)
 
 func walls(rects:Array) -> void:
 	for wall:Rect2 in rects:
@@ -352,3 +356,49 @@ func scope_sheet(game) -> void:
 		line(Vector2(SIDE+6,y+14),Vector2(1019,y+14),FINE)
 	text(SIDE+8,601,"Контур виден сквозь стены.",15,MINT)
 	text(SIDE+8,625,"Для обвинения нужен прямой обзор.",15,MUTED)
+
+func review_sheet(game) -> void:
+	var r = game.review
+	var i:int = r.row()
+	var id:int = r.spy
+	var route := PackedVector2Array()
+	for j in range(maxi(0,i-100),i+1):
+		var q:Vector2 = O+r.frames[j][id]*PX
+		if route.is_empty() or route[-1].distance_to(q)>.5: route.append(q)
+	if route.size()>1:
+		canvas.draw_polyline(route,NIGHT,6,true)
+		canvas.draw_polyline(route,GOLD,2.4,true)
+	for guest in r.frames[i].size():
+		if guest!=id: dot(O+r.frames[i][guest]*PX,4,MUTED)
+	var spy_pos:Vector2 = O+r.frames[i][id]*PX
+	dot(spy_pos,11,NIGHT)
+	ring(spy_pos,11,GOLD,2)
+	diamond(spy_pos,7,GOLD)
+	text(222,647,"Шпион   ·   след за последние 25 с",14,GOLD)
+	text(686,71,"Разбор раунда",31,IVORY)
+	line(Vector2(686,92),Vector2(1016,92),BRASS)
+	var label := "Шпион"
+	if game.scope: label += "  № %02d" % game.scope.number(id)
+	elif game.in_match(): label += "  № %02d" % (game.duel.spy_index+1)
+	text(686,131,label,18,GOLD)
+	var current:int = r.event_row()
+	var start := clampi(current-4,0,maxi(0,r.events.size()-8))
+	for k in range(start,mini(start+8,r.events.size())):
+		var item = r.events[k]
+		var y := 160+35*(k-start)
+		if current==k: canvas.draw_rect(Rect2(680,y,342,34),Color("204349"))
+		text(688,y+23,r.stamp(item[0]),14,MUTED)
+		text(748,y+23,item[1],15,GOLD if item[2] else IVORY)
+	text(686,472,r.stamp(r.cursor)+"  /  "+r.stamp(r.times[-1]),18,MINT)
+	text(875,472,"Идёт повтор  ×2" if r.playing else "На паузе",15,IVORY)
+	var duration:float = maxf(.001,r.times[-1]-r.times[0])
+	line(Vector2(686,506),Vector2(1016,506),FINE,5)
+	for event in r.events:
+		if event[2]: diamond(Vector2(686+330*(event[0]-r.times[0])/duration,506),4,GOLD)
+	var head := Vector2(686+330*(r.cursor-r.times[0])/duration,506)
+	line(Vector2(686,506),head,MINT,3)
+	dot(head,7,MINT)
+	text(686,559,"Пробел    Пуск / пауза",16,IVORY)
+	text(686,590,"← →   5 секунд      ↑ ↓   Событие",15,MUTED)
+	canvas.draw_rect(Rect2(681,616,340,36),Color("193842"))
+	text(697,640,"Tab    Вернуться к итогам",16,MINT)

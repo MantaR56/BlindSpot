@@ -11,6 +11,7 @@ const Scope = preload("res://scope.gd")
 var duel := Duel.new()
 var audio := preload("res://reception_audio.gd").new()
 var controls := preload("res://sniper_keys.gd").new()
+var review := preload("res://review.gd").new()
 var scope:Scope
 const SpyBot = preload("res://spy_bot.gd")
 var practice:SpyBot
@@ -99,7 +100,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.7.1 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.0 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -123,6 +124,7 @@ func apply_preferences() -> void:
 
 func reset_world(count:int,as_sniper:=false) -> void:
 	practice = SpyBot.new() if as_sniper else null
+	review = preload("res://review.gd").new()
 	if scope: scope.close(self)
 	party.reset()
 	house.occupied_hubs.clear()
@@ -316,6 +318,7 @@ func tick_duel(dt:float) -> void:
 					home("Ошибка синхронизации матча")
 					return
 				if first: scope.start_view(self)
+				review.sample(self,packet.decode_u32(6)*.001)
 	if duel.phase=="result" and (not paused or hud.selection>=2):
 		pause_game(true)
 
@@ -381,6 +384,14 @@ func network_tick(dt:float) -> void:
 
 func _input(e:InputEvent) -> void:
 	if front.visible: return
+	if review.active:
+		review.input(self,e)
+		get_viewport().set_input_as_handled()
+		return
+	if end_screen() and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_TAB:
+		review.open(self)
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
 		if end_screen() or screen=="waiting": home()
 		elif hud.address.visible: hud.join_form(false)
@@ -418,6 +429,13 @@ func _unhandled_input(e:InputEvent) -> void:
 		var old_clear := scope.cleared.size()
 		var old_zoom := scope.magnification
 		scope.handle(self,e)
+		if old_marks!=scope.marks.size() or old_clear!=scope.cleared.size():
+			if controls.code(e)==controls.keys[8]: review.note(-1,"Сброс всех меток")
+			elif scope.aim>=0:
+				var label := "Метка снята"
+				if scope.marks.has(scope.aim): label = "Под наблюдением"
+				elif scope.cleared.has(scope.aim): label = "Вне подозрений"
+				review.note(scope.aim,label)
 		if old_optics!=scope.optics: audio.play("focus",1.0 if scope.optics else .71)
 		elif old_marks!=scope.marks.size(): audio.play("mark" if scope.marks.size()>old_marks else "release")
 		elif old_clear!=scope.cleared.size(): audio.play("release",.85)
@@ -589,6 +607,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 	var permitted := pilot<=0 and cover_time<=0 and dir==Vector2.ZERO
 	if station==Training.WINDOW and not facing_window: permitted = false
 	if run.update(delta,station,held,permitted):
+		review.note(0,Training.JOBS[station])
 		if not practice: audio.play("mark",1.22)
 		if station==0:
 			set_ring(true)
@@ -627,7 +646,12 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 			run.record(a.pid,"room",room)
 		if prev!=a.action: run.record(a.pid,"action",a.action)
 
+	review.sample(self,run.elapsed)
+
 func _process(delta:float) -> void:
+	if review.active and review.playing:
+		review.tick(delta)
+		hud.queue_redraw()
 	audio.mix_room(self,delta)
 	if not practice and duel.phase!="idle": tick_duel(delta)
 	if screen=="front":

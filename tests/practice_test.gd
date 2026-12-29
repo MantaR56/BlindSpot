@@ -54,6 +54,15 @@ func test() -> void:
 		if game.end_screen(): break
 	print("Bot: ",game.run.done," after ",game.run.elapsed)
 	expect(game.duel.winner=="spy" and game.run.done.count(true)==3 and game.run.finished,"bot executes and escapes")
+	game.review.open(game)
+	expect(game.review.active and game.review.events.filter(func(item): return item[2]).size()==3,"three tasks in review")
+	game.review.seek(-5)
+	expect(game.review.row()==0,"rewind")
+	game.review.playing=true
+	game.review.tick(1.0)
+	expect(game.review.row()>0 and game.review.cursor<=2.1,"playback")
+	game.review.seek(99999)
+	expect(game.review.row()==game.review.frames.size()-1,"end of replay")
 	game.home()
 	game.start_training()
 	expect(not game.scope and not game.practice and game.duel.phase=="idle" and game.house.cut_sides==0,"restore spy")

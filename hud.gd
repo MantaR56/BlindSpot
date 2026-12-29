@@ -147,6 +147,9 @@ func music_bar() -> void:
 
 func _gui_input(e:InputEvent) -> void:
 	if not sim or not sim.paused: return
+	if sim.end_screen() and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and Rect2(size*.5+Vector2(-150,143),Vector2(300,34)).has_point(e.position):
+		sim.review.open(sim)
+		return
 	if music_drag:
 		if e is InputEventMouseButton and not e.pressed: music_drag = false
 		if e is InputEventMouseMotion:
@@ -193,6 +196,9 @@ func _draw() -> void:
 		center(size.y*.5-10,"Подключение к трансляции…",GOLD,26)
 		center(size.y*.5+42,"Esc    Отмена",MUTED,17)
 		return
+	if sim.review.active:
+		plan()
+		return
 	if sim.end_screen():
 		results_menu()
 		return
@@ -227,7 +233,7 @@ func _draw() -> void:
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
 	line_at(236,53,"Цели    %d / %d" % [t.done.count(true),t.REQUIRED],MINT,16)
 	line_at(43,84,sim.player.room,LIGHT,18)
-	line_at(272,83,"ШПИОН" if sim.in_match() else "0.7.1",MUTED,13)
+	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.0",MUTED,13)
 	draw_line(Vector2(43,99),Vector2(342,99),Color("ffffff33"))
 	for i in t.JOBS.size():
 		var y:int = 123+i*28
@@ -352,6 +358,7 @@ func results_menu() -> void:
 	draw_rect(Rect2(c-Vector2(324,186),Vector2(648,372)),Color("0c1a28fd"))
 	draw_rect(Rect2(c-Vector2(316,178),Vector2(632,356)),Color("ceaa705c"),false,1)
 	center(c.y-124,badge,GOLD,14)
+	if not sim.review.times.is_empty(): center(c.y+165,"Tab     Разбор раунда   →",MINT,16)
 	center(c.y-60,title,LIGHT,34)
 	center(c.y-12,detail,MUTED,17)
 	if sim.practice:
