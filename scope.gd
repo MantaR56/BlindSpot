@@ -10,6 +10,7 @@ const INK := Color("0d192bf0")
 const LIGHT := Color("fff4db")
 const MINT := Color("83dbc3")
 const CORAL := Color("ff9370")
+var velocity := 0.0
 var track := 3.0
 var height := 3.0
 var optics := false
@@ -44,7 +45,12 @@ func close(game) -> void:
 # Each side consists of 26 m of straight track and a 4 m radius quarter circle.
 func turn() -> float:
 	var t := fposmod(track+13.0,SIDE*4.0)
-	return floorf(t/SIDE)*PI*.5+maxf(0.0,fmod(t,SIDE)-26.0)/4.0
+	# Spread each turn across the approach and exit. The tangent at
+	# both endpoints is zero and the peak yaw rate is less than half.
+	var mid := 26.0+ARC*.5
+	var side := floorf((t-mid+SIDE*.5)/SIDE)
+	var offset := t-mid-side*SIDE
+	return (side+smoothstep(-12.0,12.0,offset))*PI*.5
 
 func facade(_game) -> String:
 	return ["Северный фасад","Западный фасад","Южный фасад","Восточный фасад"][posmod(roundi(turn()/(PI*.5)),4)]
@@ -80,11 +86,13 @@ func update(game,dt:float) -> void:
 		var dx := int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
 		var dy := int(Input.is_physical_key_pressed(KEY_W))-int(Input.is_physical_key_pressed(KEY_S))
 		var speed := 14.0 if Input.is_physical_key_pressed(KEY_SHIFT) else (3.0 if optics else 7.5)
-		move(game,dt*dx*speed,dt*dy*2.7)
+		velocity = lerpf(velocity,dx*speed,1.0-exp(-14*dt))
+		move(game,dt*velocity,dt*dy*2.7)
 		var target := rad_to_deg(2*atan(tan(deg_to_rad(BASE*.5))/magnification)) if optics else BASE
 		game.camera.fov = lerpf(game.camera.fov,target,1-exp(-20*dt))
 		tick(game,dt,Input.is_physical_key_pressed(KEY_SPACE))
 	else:
+		velocity = 0.0
 		cancel()
 		aim = -1
 	outlines.sync(game,marks,aim)
