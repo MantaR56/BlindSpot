@@ -45,40 +45,69 @@ func join_form(on:bool) -> void:
 func choices() -> Array:
 	if address.visible:
 		return [["Подключиться","ENTER"],["Назад","ESC"]]
+	if sim.end_screen():
+		if sim.in_match() and not sim.duel.connected: return [["Главное меню","ESC"]]
+		return [["Вернуться в лобби" if sim.in_match() else "Начать заново","R"],["Главное меню","ESC"]]
+	var home := ["Главное меню","M"]
+	if sim.in_match():
+		var vote := "Вернуться в лобби"
+		if sim.duel.wants_lobby(false): vote = "Подтвердить возврат"
+		if sim.duel.wants_lobby(true): vote = "Отменить запрос"
+		return [["Продолжить","ESC"],[vote,"L"],["Покинуть матч","M"]]
 	if sim.viewer:
-		if not sim.stream.link: return [["К тренировке","R"]]
-		return [["Продолжить","ESC"],["Покинуть трансляцию","R"]]
+		if not sim.stream.link: return [home]
+		return [["Продолжить","ESC"],home]
 	if sim.stream.listener.is_listening():
-		return [["Продолжить","ESC"],["Закрыть трансляцию","F6"],["Начать заново","R"]]
-	return [["Продолжить","ESC"],["Открыть трансляцию","F6"],["Стать зрителем","F7"],["Начать заново","R"]]
+		return [["Продолжить","ESC"],["Закрыть трансляцию","F6"],["Начать заново","R"],home]
+	return [["Продолжить","ESC"],["Открыть трансляцию","F6"],["Стать зрителем","F7"],["Начать заново","R"],home]
+
+func primary() -> void:
+	if sim.in_match(): sim.return_lobby()
+	else: sim.restart()
 
 func activate(i:int) -> void:
 	if address.visible:
 		if i==1: join_form(false)
 		elif not sim.stream.link: sim.connect_view(address.text)
 		return
+	if i>=choices().size(): return
 	match choices()[i][1]:
-		"ESC": sim.pause_game(false)
+		"ESC":
+			if sim.end_screen(): sim.home()
+			else: sim.pause_game(false)
 		"F6": sim.toggle_stream()
 		"F7": join_form(true)
-		"R": sim.restart()
+		"R": primary()
+		"M": sim.home()
+		"L": sim.duel.vote_lobby()
+	selection = 0
 	queue_redraw()
 
 func menu_key(e:InputEventKey) -> void:
 	if address.visible: return
+	if e.physical_keycode==KEY_L and sim.in_match():
+		sim.duel.vote_lobby()
+		return
+	if e.physical_keycode==KEY_M:
+		sim.home()
+		return
+	if e.physical_keycode==KEY_R and (sim.end_screen() or sim.screen=="training"):
+		primary()
+		return
 	match e.keycode:
 		KEY_UP: selection = posmod(selection-1,choices().size())
-		KEY_DOWN: selection = (selection+1)%choices().size()
+		KEY_DOWN,KEY_TAB: selection = (selection+1)%choices().size()
 		KEY_ENTER,KEY_KP_ENTER,KEY_SPACE: activate(selection)
 		KEY_F6:
-			sim.toggle_stream()
+			if not sim.end_screen(): sim.toggle_stream()
 			selection = 0
 		KEY_F7:
-			if not sim.viewer and not sim.stream.listener.is_listening(): join_form(true)
+			if sim.screen=="training" and not sim.end_screen() and not sim.stream.listener.is_listening(): join_form(true)
 	queue_redraw()
 
 func button_rect(i:int) -> Rect2:
-	return Rect2(size*.5+Vector2(-388,10+i*52 if address.visible else -53+i*52),Vector2(312,44))
+	if sim.end_screen(): return Rect2(size*.5+Vector2(-169,37+i*56),Vector2(338,46))
+	return Rect2(size*.5+Vector2(-388,10+i*52 if address.visible else -79+i*47),Vector2(312,41))
 
 func _gui_input(e:InputEvent) -> void:
 	if not sim or not sim.paused: return
@@ -99,8 +128,33 @@ func center(y:float,s:String,tint:=LIGHT,px:=16) -> void:
 
 func _draw() -> void:
 	if not sim: return
+	if sim.screen=="waiting":
+		draw_rect(Rect2(Vector2.ZERO,size),Color("091825dd"))
+		center(size.y*.5-10,"Подключение к трансляции…",GOLD,26)
+		center(size.y*.5+42,"Esc    Отмена",MUTED,17)
+		return
+	if sim.end_screen():
+		results_menu()
+		return
 	if sim.paused:
 		menu()
+		return
+	if sim.in_match():
+		var final:bool = sim.duel.final_phase
+		var timer := ceili(sim.duel.final_left if final else sim.duel.time_left)
+		draw_rect(Rect2(size.x*.5-100,22,200,60),PANEL)
+		center(44,"ПРИКРЫТИЕ" if final else "ДО КОНЦА МАТЧА",CORAL if final else MUTED,12)
+		center(71,"%02d:%02d" % [timer/60,timer%60],GOLD,22)
+		if sim.duel.wants_lobby(false):
+			draw_rect(Rect2(size.x*.5-184,151,368,38),PANEL)
+			center(176,"Предложен возврат в лобби    ·    Esc",MINT,16)
+	if (sim.scope or sim.viewer) and show_stats:
+		draw_rect(Rect2(size.x-260,105,236,63),PANEL)
+		line_at(size.x-246,129,"%d FPS     /     %d NPC" % [Engine.get_frames_per_second(),sim.people.size()-1],MINT)
+		line_at(size.x-246,152,results if results else "F3   Скрыть       F4   Замер 20 с",MUTED,13)
+	if sim.scope:
+		sim.scope.draw(self,sim)
+		if Input.is_physical_key_pressed(KEY_TAB): plan()
 		return
 	if sim.viewer:
 		spectator()
@@ -111,7 +165,7 @@ func _draw() -> void:
 	draw_rect(Rect2(24,22,307,196),PANEL)
 	draw_rect(Rect2(24,22,3,196),GOLD)
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
-	line_at(237,53,"ТЕСТ  02.1",MUTED,13)
+	line_at(237,53,"ШПИОН" if sim.in_match() else "0.3.0",MUTED,13)
 	line_at(43,84,"Приём   /   "+sim.player.room,LIGHT,18)
 	draw_line(Vector2(43,99),Vector2(310,99),Color("ffffff33"))
 	for i in 3:
@@ -139,6 +193,7 @@ func _draw() -> void:
 		var i:int = sim.station
 		tip = "F   "+t.COVERS[i]
 		if not t.done[i]: tip+="       E   Удерживать  /  "+t.JOBS[i]
+	elif sim.social>=0: tip = "F   "+sim.SOCIAL[sim.social][3]
 	elif sim.blocked_nearby():
 		tip = "Архив закрыт для гостей"
 	elif sim.cover_time>0: tip = "Обычное действие"
@@ -147,19 +202,39 @@ func _draw() -> void:
 	center(h-50,tip,CORAL if t.cough_left>0 else (GOLD if t.final_left>=0 else LIGHT),17)
 	if t.progress>0: draw_rect(Rect2(w*.5-310,h-36,620*t.progress/t.DURATION,4),GOLD)
 	if Input.is_physical_key_pressed(KEY_TAB): plan()
-	if t.finished:
-		draw_rect(Rect2(Vector2.ZERO,size),Color("08101ca9"))
-		draw_rect(Rect2(w*.5-300,h*.5-162,600,324),PANEL)
-		center(h*.5-110,"ТРЕНИРОВКА ЗАВЕРШЕНА",GOLD,22)
-		center(h*.5-42,"3 из 3 заданий    ·    %.1f с" % t.elapsed,LIGHT,24)
-		center(h*.5+16,"Прервано попыток     /     %d" % t.failures,MUTED)
-		center(h*.5+129,"R   Начать заново",GOLD)
+
+func results_menu() -> void:
+	var c := size*.5
+	var duel = sim.duel
+	var match_over:bool = sim.in_match()
+	var title := "Тренировка завершена"
+	var detail := "3 из 3 заданий    ·    %.1f с    ·    Срывов   %d" % [sim.run.elapsed,sim.run.failures]
+	var badge := "О С О Б Н Я К     /     И Т О Г И"
+	if match_over:
+		var won:bool = (duel.winner=="spy")==duel.is_host
+		title = "Победил шпион" if duel.winner=="spy" else "Победил снайпер"
+		badge = "П О Б Е Д А" if won else "П О Р А Ж Е Н И Е"
+		detail = "%s     ·     Шпион   № %02d" % [duel.reason,duel.spy_index+1]
+	draw_rect(Rect2(Vector2.ZERO,size),Color("060d19ab"))
+	draw_rect(Rect2(c-Vector2(324,186),Vector2(648,372)),Color("0c1a28fd"))
+	draw_rect(Rect2(c-Vector2(316,178),Vector2(632,356)),Color("ceaa705c"),false,1)
+	center(c.y-124,badge,GOLD,14)
+	center(c.y-60,title,LIGHT,34)
+	center(c.y-12,detail,MUTED,17)
+	if match_over and not duel.connected:
+		center(c.y+123,"Второй игрок вышел",MUTED,15)
+		selection = 0
+	for i in choices().size():
+		var rect := button_rect(i)
+		var sel := i==selection
+		draw_rect(rect,GOLD if sel else Color("203041"))
+		center(rect.position.y+29,choices()[i][1]+"     "+choices()[i][0],Color("101c2a") if sel else LIGHT,17)
 
 func spectator() -> void:
 	var v = sim.viewer
 	if v.hide_ui: return
 	var status := "В ЭФИРЕ"
-	if v.finished: status = "ТРЕНИРОВКА ЗАВЕРШЕНА"
+	if v.finished: status = "ИГРА ЗАВЕРШЕНА"
 	elif v.frozen: status = "ВЕДУЩИЙ НА ПАУЗЕ"
 	draw_rect(Rect2(24,22,348,90),PANEL)
 	draw_circle(Vector2(47,48),5,MINT if v.finished else CORAL)
@@ -191,7 +266,9 @@ func menu() -> void:
 		var height := 39-absf(i-3)*9
 		draw_rect(Rect2(51+i*5,59-height*.5,2.5,height),GOLD if i%2 else CORAL)
 	line_at(103,66,"B L I N D   S P O T",GOLD,19)
-	line_at(49,135,"Эфир" if join else ("Зритель" if view else "Пауза"),LIGHT,46)
+	var title := "Эфир" if join else ("Зритель" if view else "Пауза")
+	if sim.in_match(): title = "Матч"
+	line_at(49,129,title,LIGHT,43)
 	if join: address.position = o+Vector2(50,183)
 	var entries := choices()
 	for i in entries.size():
@@ -211,13 +288,23 @@ func menu() -> void:
 			line_at(50,401,"IPv4   " + "   ".join(sim.stream.addresses.slice(0,2)),LIGHT,14)
 	if join: info = "Локальная сеть    /    TCP 28731"
 	if view: info = "Меню зрителя не прерывает эфир"
+	if sim.in_match():
+		info = "Матч продолжается во время меню"
+		if sim.duel.wants_lobby(true): info = "Ожидаем согласия второго игрока"
+		elif sim.duel.wants_lobby(false): info = "Второй игрок зовёт в лобби"
+		line_at(50,396,"Для возврата нужно согласие обоих.",MUTED,14)
 	if sim.stream.error: info = sim.stream.error
 	line_at(50,428,info,CORAL if sim.stream.error else MINT,15)
 	line_at(448,66,"К А К   С М О Т Р Е Т Ь" if join else "У П Р А В Л Е Н И Е",GOLD,15)
 	draw_line(Vector2(448,89),Vector2(823,89),Color("ffffff33"))
 	var hints := [["WASD","Ходьба"],["Мышь  /  ← ↑ ↓ →","Поворот камеры"],["ПКМ, удерживать","Осмотреться на ходу"],["Колесо  /  СКМ","Зум  /  сброс камеры"],["E, удерживать","Выполнить задание"],["F  /  Ctrl","Имитация  /  автопилот"],["Tab","План особняка"],["F3  /  F4","Статистика  /  замер FPS"]]
 	var note := ["Если прервать задание, шпион закашляется.","Повторить попытку можно через 1,25 с."]
-	if view or join:
+	if sim.scope:
+		hints = [["Мышь","Вести прицел"],["1–7","Выбрать ракурс"],["Q  /  E","Сменить ракурс"],["Колесо","Изменить зум"],["ЛКМ","Поставить метку"],["Пробел, 0,85 с","Обвинить цель"],["Tab","План особняка"],["СКМ","Сбросить ракурс"]]
+		note = ["Удерживай прицел на одном персонаже.","Следи за жестами и слушай звуки."]
+	elif sim.in_match():
+		note = ["Выполни три задания и продержись ещё 20 с.","Срыв задания выдаст тебя кашлем."]
+	elif view or join:
 		hints = [["WASD","Полёт камеры"],["Q  /  E","Ниже  /  выше"],["Shift","Ускорение"],["Мышь  /  колесо","Поворот  /  зум"],["Пробел","Слежение  /  полёт"],["C  /  V","Смена персонажа"],["H","Скрыть интерфейс"],["Esc","Меню зрителя"]]
 		note = ["Ведущий открывает трансляцию по F6.","Вход в эфир завершит твою тренировку."] if join else ["Зритель не управляет персонажами.","Задания шпиона скрыты."]
 	elif host:
@@ -230,17 +317,31 @@ func menu() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 func plan() -> void:
-	var o := size*.5
-	var scale_m := 24.0
-	draw_rect(Rect2(o-Vector2(352,259),Vector2(704,518)),PANEL)
+	var panel := size*.5-Vector2(315,320)
+	var o := size*.5-Vector2(0,84)
+	var scale_m := 21.0
+	draw_rect(Rect2(panel,Vector2(630,640)),Color("081725fa"))
+	draw_rect(Rect2(panel+Vector2(6,6),Vector2(618,628)),Color("ceaa705c"),false,1)
 	for rect in sim.house.walls:
 		draw_rect(Rect2(o+rect.position*scale_m,rect.size*scale_m),MUTED)
-	for i in 3:
-		var pos:Vector2 = o+sim.house.tables[i]*scale_m
-		draw_circle(pos,7,MINT if sim.run.done[i] else GOLD)
-		line_at(pos.x-42,pos.y-18,sim.run.ROOMS[i],LIGHT,14)
-	line_at(o.x+174,o.y-142,"Архив  /  закрыт",MUTED,14)
-	var me:Vector2 = o+sim.player.place*scale_m
-	draw_circle(me,7,Color.WHITE)
-	draw_line(me,me+Vector2.UP.rotated(-sim.yaw-sim.orbit)*24,MINT,3)
-	center(o.y+241,"Белая точка — вы      /      Золотая — задание",MUTED,14)
+	for room in [[-9.5,13.2,"Салон"],[0,13.2,"Зимний сад"],[9.5,13.2,"Музыкальный зал"],[9.5,-5.7,"Архив"],[0,0,"Галерея"],[-9.5,0,"Бар"],[9.5,0,"Библиотека"]]:
+		var label:String = room[2]
+		var point := o+Vector2(room[0],room[1])*scale_m
+		var w := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+		draw_rect(Rect2(point-Vector2(w*.5+7,13),Vector2(w+14,26)),PANEL)
+		line_at(point.x-w*.5,point.y+5,label,LIGHT,14)
+	if sim.scope:
+		for i in sim.scope.POSTS.size():
+			var post:Vector3 = sim.scope.POSTS[i][1]
+			var pt := o+Vector2(post.x,post.z)*scale_m
+			draw_circle(pt,11,MINT if i==sim.scope.index else GOLD)
+			line_at(pt.x-4,pt.y+5,str(i+1),PANEL,14)
+		center(panel.y+615,"Клавиши 1–7    /    Выбрать ракурс",MUTED,15)
+	else:
+		for i in 3:
+			var pos:Vector2 = o+sim.house.tables[i]*scale_m
+			draw_circle(pos,7,MINT if sim.run.done[i] else GOLD)
+		var me:Vector2 = o+sim.player.place*scale_m
+		draw_circle(me,7,Color.WHITE)
+		draw_line(me,me+Vector2.UP.rotated(-sim.yaw-sim.orbit)*24,MINT,3)
+		center(panel.y+615,"Белая точка — вы      /      Золотая — задание",MUTED,14)

@@ -1,0 +1,110 @@
+extends SceneTree
+# Integration: use actual menu actions, two live scenes and independent TCP endpoints.
+const Game = preload("res://main.tscn")
+var spy = Game.instantiate()
+var sniper = Game.instantiate()
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("test")
+
+func expect(ok:bool,what:String) -> void:
+	if not ok:
+		failures += 1
+		printerr("FAIL: ",what)
+
+func tick(count:=8) -> void:
+	for i in count:
+		spy._process(.03)
+		sniper._process(.03)
+		await process_frame
+
+func test() -> void:
+	root.add_child(spy)
+	spy.set_process(false)
+	spy.set_physics_process(false)
+	await physics_frame
+	expect(spy.front.visible and not spy.hud.visible,"starts at main menu")
+	spy.front.activate(4)
+	expect(spy.front.page=="settings","settings open")
+	spy.front.back()
+	spy.front.activate(0)
+	expect(spy.screen=="training" and spy.hud.visible,"launch training")
+	for i in 3:
+		var pos:Vector2 = spy.SOCIAL[i][0]+Vector2(0,-1.7)
+		spy.player.position = Vector3(pos.x,0,pos.y)
+		spy.advance(.02,Vector2.ZERO,false)
+		expect(spy.social==i and spy.station<0,"new wing interaction")
+		spy.mimic()
+		expect(spy.cover_time>0 and spy.run.active<0,"cover only")
+		spy.cover_time=0
+	spy.pause_game(true)
+	spy.hud.activate(spy.hud.choices().size()-1)
+	expect(spy.front.visible and spy.front.page=="home","pause -> home")
+	spy.front.activate(3)
+	expect(spy.front.page=="watch","watch form")
+	spy.front.back()
+	spy.front.activate(1)
+	expect(spy.front.page=="lobby" and spy.duel.is_host,"host lobby")
+	root.add_child(sniper)
+	sniper.set_process(false)
+	sniper.set_physics_process(false)
+	sniper.front.activate(2)
+	sniper.front.address.text = "127.0.0.1"
+	sniper.front.activate(0)
+	await tick()
+	expect(spy.duel.connected and sniper.duel.connected,"connected")
+	spy.front.activate(0)
+	await tick()
+	sniper.front.activate(4)
+	await tick()
+	expect(not spy.duel.host_ready and not sniper.duel.config.spectators,"reset after guest change")
+	spy.front.activate(0)
+	sniper.front.activate(0)
+	await tick(12)
+	expect(spy.in_match() and sniper.in_match() and sniper.viewer!=null,"match running")
+	if not sniper.viewer: quit(1); return
+	expect(spy.player!=null and sniper.player==null and not spy.stream.listener.is_listening(),"roles and closed audience")
+	expect(spy.people.size()==sniper.people.size() and sniper.duel.spy_index==-1,"private role")
+	var started:float = spy.run.elapsed
+	spy.pause_game(true)
+	spy._physics_process(.1)
+	expect(spy.run.elapsed>started,"host menu does not stop world")
+	spy.pause_game(false)
+	# Put the spy in direct line of sight to test targeting and actual hold-to-accuse.
+	spy.player.position = Vector3(0,0,-1.62)
+	for guest in spy.people:
+		if guest!=spy.player: guest.position = Vector3(10,0,2)
+	await tick()
+	sniper.scope.move_post(sniper,0)
+	sniper.camera.look_at(spy.player.position+Vector3.UP*1.1)
+	var index:int = spy.stream.order.find(0)
+	expect(sniper.scope.pick(sniper)==index,"reticle target")
+	sniper.scope.tick(sniper,.01,false)
+	for i in 10: sniper.scope.tick(sniper,.1,true)
+	await tick()
+	expect(spy.duel.winner=="sniper" and sniper.duel.winner=="sniper" and sniper.paused,"win and result screen")
+	if not spy.end_screen(): quit(1); return
+	sniper.hud.activate(0)
+	await tick()
+	expect(spy.front.page=="lobby" and sniper.front.page=="lobby" and spy.front.visible,"both return to lobby")
+	spy.front.activate(4)
+	await tick()
+	spy.front.activate(0)
+	sniper.front.activate(0)
+	await tick(12)
+	expect(spy.duel.round_id==2 and spy.stream.listener.is_listening(),"second round allows spectators")
+	spy.run.final_left = .45
+	await tick()
+	expect(sniper.duel.final_phase,"last seconds shown")
+	spy.advance(.5,Vector2.ZERO,false)
+	await tick()
+	expect(sniper.duel.winner=="spy" and spy.end_screen(),"cover win")
+	spy.hud.activate(1)
+	await tick()
+	expect(spy.front.page=="home" and sniper.end_screen() and sniper.duel.winner=="spy","retain result when peer leaves")
+	expect(sniper.hud.choices().size()==1,"no rematch without opponent")
+	sniper.hud.activate(0)
+	expect(sniper.front.visible and sniper.front.page=="home","leave session")
+	print("Scene navigation + LAN: failures=",failures)
+	quit(1 if failures>0 else 0)

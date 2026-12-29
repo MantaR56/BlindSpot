@@ -1,0 +1,393 @@
+extends RefCounted
+
+# A single host arbitrates configuration, time and accusations. Only public
+# actor rows go to the other player. No RPC, object decoding or client clock.
+const Audience = preload("res://audience.gd")
+const PORT := 28732
+const MAGIC := 0x31445342 # BSD1
+const HEADER := 7
+const STATE_BYTES := 26
+const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
+const QUEUE_LIMIT := 16384
+const TIMEOUT := 8.0
+const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1}
+const KEYS := ["npc","minutes","attempts","spectators"]
+const LOW := [8,1,1,0]
+const HIGH := [60,30,5,1]
+const PHASES := ["lobby","playing","result"]
+const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
+enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE }
+
+var phase := "idle"
+var is_host := false
+var connected := false
+var error := ""
+var addresses := PackedStringArray()
+var config := DEFAULTS.duplicate()
+var revision := 1
+var host_ready := false
+var guest_ready := false
+var host_back := false
+var guest_back := false
+var round_id := 0
+var time_left := 0.0
+var attempts_left := 0
+var final_phase := false
+var final_left := -1.0
+var winner := ""
+var reason := ""
+var spy_index := -1
+var last_miss := -1
+
+var listener := TCPServer.new()
+var _peer: StreamPeerTCP
+var _hello_sent := false
+var _idle := 0.0
+var _heartbeat := 0.0
+var _frame_delay := 0.0
+var _in := PackedByteArray()
+var _out := PackedByteArray()
+var _latest := PackedByteArray()
+var _outcome := 0
+
+func _clear_match() -> void:
+	host_back = false
+	guest_back = false
+	host_ready = false
+	guest_ready = false
+	time_left = 0.0
+	attempts_left = 0
+	final_phase = false
+	final_left = -1.0
+	winner = ""
+	reason = ""
+	spy_index = -1
+	last_miss = -1
+	_outcome = 0
+	_frame_delay = 0.0
+	_latest = PackedByteArray()
+
+func _drop() -> void:
+	if _peer: _peer.disconnect_from_host()
+	_peer = null
+	connected = false
+	_idle = 0.0
+	_heartbeat = 0.0
+	_hello_sent = false
+	_in.clear()
+	_out.clear()
+
+func close() -> void:
+	listener.stop()
+	_drop()
+	_clear_match()
+	phase = "idle"
+	is_host = false
+	error = ""
+	addresses.clear()
+	config = DEFAULTS.duplicate()
+	revision = 1
+	round_id = 0
+
+func _fail(message:String) -> void:
+	_drop()
+	error = message
+	host_ready = false
+	guest_ready = false
+	if is_host and phase=="lobby" and listener.is_listening():
+		revision += 1
+		return
+	listener.stop()
+	# A peer may leave as soon as the scoreboard appears. Keep the final score.
+	if phase!="result": phase = "error"
+
+func host(bind_ip := "*",port := PORT) -> bool:
+	close()
+	is_host = true
+	if listener.listen(port,bind_ip)!=OK:
+		_fail("Не удалось открыть TCP %d. Возможно, порт занят." % port)
+		return false
+	for ip in IP.get_local_addresses():
+		if ip.begins_with("192.168.") or ip.begins_with("10.") or (ip.begins_with("172.") and int(ip.get_slice(".",1)) in range(16,32)):
+			addresses.append(ip)
+	phase = "lobby"
+	return true
+
+func join(ip:String,port := PORT) -> bool:
+	close()
+	ip = ip.strip_edges()
+	if not ip.is_valid_ip_address() or ip.contains(":"):
+		_fail("Укажи IPv4 ведущего")
+		return false
+	phase = "connecting"
+	_peer = StreamPeerTCP.new()
+	if _peer.connect_to_host(ip,port)!=OK:
+		_fail("Не удалось подключиться к лобби")
+		return false
+	return true
+
+func set_rule(key:String,value:int) -> void:
+	var i := KEYS.find(key)
+	if phase!="lobby" or i<0 or value<LOW[i] or value>HIGH[i] or config[key]==value: return
+	if not is_host:
+		_command(RULE,i,value)
+		return
+	config[key] = value
+	revision += 1
+	host_ready = false
+	guest_ready = false
+	_state()
+
+func toggle_ready() -> void:
+	if phase!="lobby" or not connected: return
+	if not is_host:
+		_command(READY,int(not guest_ready))
+		return
+	host_ready = not host_ready
+	_check_ready()
+
+func _check_ready() -> void:
+	if host_ready and guest_ready:
+		phase = "playing"
+		round_id += 1
+		time_left = config.minutes*60.0
+		attempts_left = config.attempts
+	_state()
+
+func accuse(index:int) -> void:
+	if is_host or phase!="playing" or index<0 or index>config.npc: return
+	# Include the expected remaining attempts to avoid duplicate clicks.
+	_command(ACCUSE,index,attempts_left)
+
+func _judge(index:int) -> void:
+	if spy_index<0 or index>config.npc: return
+	if index==spy_index:
+		_finish(1)
+		return
+	last_miss = index
+	attempts_left -= 1
+	if attempts_left==0:
+		_finish(3)
+		return
+	if attempts_left==config.attempts-1 and not final_phase: time_left += 60.0
+	_state()
+
+func _finish(code:int,snapshot := PackedByteArray()) -> void:
+	phase = "result"
+	_outcome = code
+	winner = "sniper" if code<=2 else "spy"
+	reason = OUTCOMES[code]
+	_state(snapshot)
+
+func wants_lobby(local:bool) -> bool:
+	return host_back if local==is_host else guest_back
+
+func vote_lobby() -> void:
+	if phase!="playing" or not connected: return
+	if not is_host:
+		_command(RETURN_VOTE,int(not guest_back))
+		return
+	host_back = not host_back
+	_check_votes()
+
+func _check_votes() -> void:
+	if host_back and guest_back: _back_to_lobby()
+	else: _state()
+
+func rematch() -> void:
+	if phase!="result" or not connected: return
+	if not is_host:
+		_command(REMATCH)
+		return
+	_back_to_lobby()
+
+func _back_to_lobby() -> void:
+	_clear_match()
+	revision += 1
+	phase = "lobby"
+	_state()
+
+func snapshot_due() -> bool:
+	return _frame_delay<=0
+
+func publish(snapshot:PackedByteArray,index:int,final:bool,spy_finished:bool,final_seconds:float=-1) -> void:
+	if not is_host or phase!="playing": return
+	if index<0 or index>config.npc or (spy_index>=0 and spy_index!=index):
+		_fail("Изменился состав участников матча")
+		return
+	spy_index = index
+	if final:
+		if final_seconds>=0: final_left = final_seconds
+		elif not final_phase: final_left = 20.0
+		final_phase = true
+	if spy_finished:
+		_finish(4,snapshot)
+	elif _frame_delay<=0:
+		_state(snapshot)
+		_frame_delay = fmod(_frame_delay,Audience.RATE)+Audience.RATE
+
+func take_snapshot() -> PackedByteArray:
+	var snapshot := _latest
+	_latest = PackedByteArray()
+	return snapshot
+
+# Fixed binary payloads. Control packets carry both the rule revision and
+# round number so a delayed click cannot affect another lobby or match.
+func _command(kind:int,a:=0,b:=0) -> void:
+	var data := PackedByteArray()
+	data.resize(10)
+	data.encode_u32(0,revision)
+	data.encode_u32(4,round_id)
+	data[8] = a
+	data[9] = b
+	_send(kind,data)
+
+func _state(snapshot := PackedByteArray()) -> void:
+	if not connected: return
+	var data := PackedByteArray()
+	data.resize(STATE_BYTES)
+	data.encode_u32(0,revision)
+	data.encode_u32(4,round_id)
+	for i in KEYS.size(): data[8+i] = config[KEYS[i]]
+	data[12] = PHASES.find(phase)
+	data[13] = int(host_ready) | int(guest_ready)<<1 | int(final_phase)<<2 | int(host_back)<<3 | int(guest_back)<<4
+	data[14] = attempts_left
+	data[15] = last_miss+1
+	data[16] = _outcome
+	data[17] = spy_index+1 if phase=="result" else 0
+	data.encode_u32(18,roundi(time_left*1000))
+	data.encode_u32(22,roundi(maxf(0,final_left)*1000))
+	data.append_array(snapshot)
+	_send(STATE,data)
+
+func _apply(data:PackedByteArray) -> bool:
+	if data.size()<STATE_BYTES or data[12]>=PHASES.size() or data[16]>=OUTCOMES.size(): return false
+	for i in KEYS.size():
+		if data[8+i]<LOW[i] or data[8+i]>HIGH[i]: return false
+	var count := data[8]+1
+	if data[15]>count or data[17]>count or data[14]>data[10]: return false
+	if data.size()>STATE_BYTES:
+		if data.size()!=STATE_BYTES+Audience.HEADER+count*Audience.ROW: return false
+		if data.decode_u32(STATE_BYTES)!=Audience.MAGIC or data[STATE_BYTES+4]!=count: return false
+		for off in range(STATE_BYTES+Audience.HEADER,data.size(),Audience.ROW):
+			if data[off+9]>=Audience.ACTS.size() or data[off+10]>=Audience.ROLES.size(): return false
+		_latest = data.slice(STATE_BYTES)
+	revision = data.decode_u32(0)
+	round_id = data.decode_u32(4)
+	for i in KEYS.size(): config[KEYS[i]] = data[8+i]
+	phase = PHASES[data[12]]
+	if phase=="lobby": _latest = PackedByteArray()
+	host_ready = (data[13]&1)!=0
+	guest_ready = (data[13]&2)!=0
+	final_phase = (data[13]&4)!=0
+	host_back = (data[13]&8)!=0
+	guest_back = (data[13]&16)!=0
+	attempts_left = data[14]
+	last_miss = data[15]-1
+	_outcome = data[16]
+	reason = OUTCOMES[_outcome]
+	winner = ("sniper" if _outcome<=2 else "spy") if phase=="result" else ""
+	spy_index = data[17]-1
+	time_left = data.decode_u32(18)*.001
+	final_left = data.decode_u32(22)*.001 if final_phase else -1.0
+	connected = true
+	return true
+
+func _receive(kind:int,data:PackedByteArray) -> bool:
+	if kind==HEARTBEAT: return connected and data.is_empty()
+	if not is_host: return kind==STATE and _apply(data)
+	if not connected:
+		if kind!=HELLO or not data.is_empty(): return false
+		connected = true
+		error = ""
+		_state()
+		return true
+	if kind<RULE or kind>RETURN_VOTE or data.size()!=10: return false
+	if data.decode_u32(0)!=revision or data.decode_u32(4)!=round_id: return true
+	match kind:
+		RULE:
+			if data[8]<KEYS.size(): set_rule(KEYS[data[8]],data[9])
+		READY:
+			if phase=="lobby" and data[8]<=1:
+				guest_ready = data[8]==1
+				_check_ready()
+		ACCUSE:
+			if phase=="playing" and data[9]==attempts_left: _judge(data[8])
+		REMATCH: rematch()
+		RETURN_VOTE:
+			if phase=="playing" and data[8]<=1:
+				guest_back = data[8]==1
+				_check_votes()
+	return true
+
+func _send(kind:int,data := PackedByteArray()) -> void:
+	if not _peer: return
+	if _out.size()+HEADER+data.size()>QUEUE_LIMIT:
+		_fail("Соединение слишком медленное")
+		return
+	var off := _out.size()
+	_out.resize(off+HEADER)
+	_out.encode_u32(off,MAGIC)
+	_out.encode_u16(off+4,data.size())
+	_out[off+6] = kind
+	_out.append_array(data)
+	_heartbeat = 0.0
+
+func _read() -> bool:
+	var available := _peer.get_available_bytes()
+	if available>0:
+		var result := _peer.get_partial_data(mini(available,4096))
+		if result[0]!=OK: return false
+		_in.append_array(result[1])
+	var off := 0
+	while _in.size()-off>=HEADER:
+		var length := _in.decode_u16(off+4)
+		if _in.decode_u32(off)!=MAGIC or length>MAX_FRAME: return false
+		if _in.size()-off<HEADER+length: break
+		if not _receive(_in[off+6],_in.slice(off+HEADER,off+HEADER+length)): return false
+		if not _peer: return true
+		_idle = 0.0
+		off += HEADER+length
+	if off: _in = _in.slice(off)
+	return true
+
+func tick(dt:float) -> void:
+	if is_host and listener.is_listening() and listener.is_connection_available():
+		var incoming := listener.take_connection()
+		if _peer: incoming.disconnect_from_host()
+		else:
+			_peer = incoming
+			_peer.set_no_delay(true)
+	if not _peer: return
+	_peer.poll()
+	var status := _peer.get_status()
+	_idle += dt
+	if _idle>TIMEOUT:
+		_fail("Нет ответа от второго игрока")
+		return
+	if status==StreamPeerTCP.STATUS_CONNECTING: return
+	if status!=StreamPeerTCP.STATUS_CONNECTED:
+		_fail("Лобби недоступно или уже занято" if phase=="connecting" else "Второй игрок отключился")
+		return
+	if not is_host and not _hello_sent:
+		_peer.set_no_delay(true)
+		_send(HELLO)
+		_hello_sent = true
+	if not _read():
+		_fail("Несовместимая версия игры или ошибка связи")
+		return
+	if not _peer: return
+	if is_host and phase=="playing" and spy_index>=0:
+		_frame_delay -= dt
+		if final_phase: final_left = maxf(0,final_left-dt)
+		else:
+			time_left = maxf(0,time_left-dt)
+			if time_left<=0: _finish(2)
+	_heartbeat += dt
+	if connected and _heartbeat>=1.0: _send(HEARTBEAT)
+	if _out.is_empty(): return
+	var sent := _peer.put_partial_data(_out)
+	if sent[0]!=OK:
+		_fail("Не удалось передать данные")
+		return
+	if sent[1]>0: _out = _out.slice(sent[1])

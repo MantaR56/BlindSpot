@@ -5,6 +5,16 @@ const Training = preload("res://training.gd")
 const Hud = preload("res://hud.gd")
 const Audience = preload("res://audience.gd")
 const Viewer = preload("res://viewer.gd")
+const Front = preload("res://front.gd")
+const Duel = preload("res://duel.gd")
+const Scope = preload("res://scope.gd")
+var duel := Duel.new()
+var scope:Scope
+var front := Front.new()
+var addresses := PackedStringArray()
+var screen := "front"
+var settings := {"npc":30,"quality":2,"sensitivity":100,"volume":85,"fullscreen":false}
+var backdrop := 0.0
 var stream := Audience.new()
 var viewer: Viewer
 var zoom := 4.0
@@ -21,6 +31,13 @@ var pitch := -.29
 var pilot := 0.0
 var cover_time := 0.0
 var cover := "idle"
+# Ordinary actions match the same gestures the guests use in the new wing.
+const SOCIAL := [
+	[Vector2(0,13),2.65,"inspect","Осмотреть фонтан"],
+	[Vector2(-9.5,14.32),1.85,"drink","Взять бокал"],
+	[Vector2(9.5,16.3),2.32,"inspect","Посмотреть ноты"]
+]
+var social := -1
 var cover_facing := Vector2.ZERO
 var paused := false
 var station := -1
@@ -33,12 +50,95 @@ var distance_setting := 4.0
 var refresh := 0.0
 
 func _ready() -> void:
+	var prefs := ConfigFile.new()
+	if prefs.load("user://preferences.cfg")==OK:
+		for key in settings:
+			var value = prefs.get_value("game",key,settings[key])
+			if typeof(value)==typeof(settings[key]): settings[key] = value
+	settings.npc = clampi(settings.npc,8,60)
+	settings.quality = clampi(settings.quality,0,2)
+	settings.volume = clampi(settings.volume,0,100)
+	settings.sensitivity = clampi(settings.sensitivity,25,200)
 	seed_value = randi_range(1,999999)
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--npc="): population = clampi(int(arg.get_slice("=",1)),8,60)
+		if arg.begins_with("--npc="): settings.npc = clampi(int(arg.get_slice("=",1)),8,60)
 		if arg.begins_with("--seed="): seed_value = absi(int(arg.get_slice("=",1)))%1000000
+	for ip in IP.get_local_addresses():
+		if ip.begins_with("192.168.") or ip.begins_with("10.") or (ip.begins_with("172.") and int(ip.get_slice(".",1)) in range(16,32)):
+			addresses.append(ip)
 	add_child(house)
 	house.setup()
+	add_child(camera)
+	camera.near = .055
+	camera.current = true
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	for ui in [hud,front]:
+		layer.add_child(ui)
+		ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ui.setup(self)
+	apply_preferences()
+	home()
+	for arg in OS.get_cmdline_user_args():
+		if arg=="--training": start_training()
+		elif arg=="--host":
+			start_training()
+			toggle_stream()
+		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
+		elif arg=="--lobby": create_lobby()
+		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
+	print("Blind Spot 0.3.0 | NPC=",settings.npc," seed=",seed_value)
+
+func setting(key:String,value) -> void:
+	if not settings.has(key): return
+	settings[key] = value
+	apply_preferences()
+	var prefs := ConfigFile.new()
+	for name_key in settings: prefs.set_value("game",name_key,settings[name_key])
+	if prefs.save("user://preferences.cfg")!=OK: push_warning("Настройки действуют до выхода")
+
+func apply_preferences() -> void:
+	var quality:int = settings.quality
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
+	for item in house.get_children():
+		if item is DirectionalLight3D: item.shadow_enabled = quality>0
+		if item is OmniLight3D: item.visible = quality>0
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.0001,settings.volume*.01)))
+	if DisplayServer.get_name()!="headless":
+		var full := get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
+		if full!=settings.fullscreen:
+			get_window().mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
+
+func reset_world(count:int) -> void:
+	for a in people:
+		remove_child(a)
+		a.queue_free()
+	people.clear()
+	for seat in house.seats: seat.owner = -1
+	player = null
+	viewer = null
+	scope = null
+	run = Training.new()
+	set_ring(false)
+	station = -1
+	social = -1
+	pilot = 0.0
+	cover_time = 0.0
+	looking = false
+	camera.fov = 63
+	yaw = 0
+	orbit = 0
+	pitch = -.29
+	zoom = 4
+	arm = 4
+	distance_setting = 4
+	frames.clear()
+	bench = 0
+	hud.results = ""
+	hud.menu_open(false)
+	paused = false
+	population = count
+	if count==0: return
 	var costumes := range(154)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -58,7 +158,7 @@ func _ready() -> void:
 			a.position = Vector3(0,0,4.8)
 			a.body.rotation.y = 0
 		else:
-			var index := (i*17)%house.seats.size()
+			var index := (i*17+seed_value)%house.seats.size()
 			while house.seats[index].owner>=0 or (a.restricted and house.zone(house.seats[index].p)=="Архив"):
 				index = (index+1)%house.seats.size()
 			var s := house.seats[index]
@@ -67,51 +167,155 @@ func _ready() -> void:
 			s.owner = i
 			a.rest += i%5
 			a.turn(s.face-s.p,1)
-	add_child(camera)
-	camera.near = .055
-	camera.fov = 63
-	camera.current = true
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	layer.add_child(hud)
-	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hud.setup(self)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# A fixed entrance would immediately reveal the spy in competitive matches.
+	if screen=="duel":
+		var spots := []
+		for seat in house.seats:
+			if seat.owner<0 and house.zone(seat.p)!="Архив": spots.append(seat)
+		if not spots.is_empty():
+			var spawn = spots.pick_random()
+			player.position = Vector3(spawn.p.x,0,spawn.p.y)
+			player.turn(spawn.face-spawn.p,1)
+			yaw = player.body.rotation.y
+	for a in people: a.room = house.zone(a.place)
+
+func home(note:String="") -> void:
+	stream.close()
+	stream.error = ""
+	duel.close()
+	screen = "front"
+	reset_world(20)
+	front.show_home(note)
+	front.show()
+	hud.hide()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	menu_camera(0)
+
+func menu_camera(dt:float) -> void:
+	backdrop += dt
+	var angle := sin(backdrop*.12)
+	camera.position = Vector3(4.6-.42*angle,2.25+.13*sin(backdrop*.3),10.32-.28*angle)
+	camera.look_at(Vector3(1.34,1.49,15.4))
+	camera.fov = 57.0
+
+func open_play() -> void:
+	front.hide()
+	hud.show()
+	pause_game(false)
+	hud.show_stats = false
+
+func start_training() -> void:
+	duel.close()
+	stream.close()
+	screen = "training"
+	reset_world(settings.npc)
+	open_play()
 	camera_tick(0.0)
-	if not get_tree().has_meta("blindspot_started"):
-		get_tree().set_meta("blindspot_started",true)
-		for arg in OS.get_cmdline_user_args():
-			if arg=="--host": stream.host(people.size())
-			if arg.begins_with("--watch="): connect_view(arg.get_slice("=",1))
-	print("Blind Spot 0.2.1 | NPC=",population," seed=",seed_value)
+
+func create_lobby() -> void:
+	if not duel.host():
+		home(duel.error)
+		return
+	addresses = duel.addresses
+	duel.set_rule("npc",settings.npc)
+	front.show_lobby()
+
+func join_lobby(ip:String) -> void:
+	if duel.join(ip.strip_edges()): front.show_lobby()
+	else: home(duel.error)
+
+func watch(ip:String) -> void:
+	screen = "waiting"
+	front.hide()
+	hud.show()
+	stream.join(ip.strip_edges())
+	if not stream.link: home(stream.error)
+
+func in_match() -> bool:
+	return screen=="duel"
+
+func end_screen() -> bool:
+	return duel.phase=="result" or (screen=="training" and run.finished)
+
+func begin_round() -> void:
+	screen = "duel"
+	seed_value = randi_range(1,999999)
+	reset_world(duel.config.npc if duel.is_host else 0)
+	open_play()
+	if duel.is_host:
+		if duel.config.spectators: stream.host(people.size())
+		if not stream.listener.is_listening():
+			stream.order = range(people.size())
+			stream.order.shuffle()
+		camera_tick(0.0)
+	else:
+		scope = Scope.new()
+		scope.move_post(self,0)
+
+func tick_duel(dt:float) -> void:
+	duel.tick(dt)
+	if duel.phase=="error":
+		home(duel.error)
+		return
+	if duel.phase=="lobby" and in_match():
+		stream.close()
+		screen = "front"
+		reset_world(20)
+		hud.hide()
+		front.show()
+		front.show_lobby()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if duel.phase=="playing":
+		if not in_match(): begin_round()
+		if duel.is_host:
+			var packet := stream.snapshot(self) if duel.snapshot_due() or run.finished else PackedByteArray()
+			duel.publish(packet,stream.order.find(0),run.final_left>=0,run.finished,run.final_left)
+		else:
+			var packet := duel.take_snapshot()
+			if not packet.is_empty():
+				var first := viewer==null
+				if first: viewer = Viewer.new()
+				if not viewer.apply(self,packet):
+					home("Ошибка синхронизации матча")
+					return
+				if first: scope.move_post(self,0)
+	if duel.phase=="result" and (not paused or hud.selection>=2):
+		pause_game(true)
+
+func return_lobby() -> void:
+	duel.rematch()
+	tick_duel(0)
 
 func _notification(what:int) -> void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not run.finished and not stream.listener.is_listening() and not paused:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and screen in ["training","watching","duel"] and not end_screen() and not stream.listener.is_listening() and not paused:
 		pause_game(true)
 
 func _exit_tree() -> void:
 	stream.close()
+	duel.close()
 
 func pause_game(state:bool) -> void:
 	paused = state
 	looking = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if state else Input.MOUSE_MODE_CAPTURED
-	if player and player.body.sound: player.body.sound.stream_paused = state
+	if player and player.body.sound and not in_match(): player.body.sound.stream_paused = state
+	if scope: scope.cancel()
 	hud.menu_open(state)
 	hud.queue_redraw()
 
 func restart() -> void:
-	stream.close()
-	get_tree().reload_current_scene()
+	if in_match(): return
+	seed_value = randi_range(1,999999)
+	start_training()
 
 func toggle_stream() -> void:
-	if viewer or stream.link: return
+	if screen!="training" or viewer or stream.link: return
 	if stream.listener.is_listening(): stream.stop_host()
 	else: stream.host(people.size())
 	hud.queue_redraw()
 
 func connect_view(address:String) -> void:
-	if viewer or stream.listener.is_listening(): return
+	if screen!="training" or viewer or stream.listener.is_listening(): return
 	pause_game(true)
 	hud.join_form(true)
 	stream.join(address.strip_edges())
@@ -125,25 +329,28 @@ func network_tick(dt:float) -> void:
 		if first: viewer = Viewer.new()
 		if not viewer.apply(self,bytes): stream.fail("Состав участников изменился")
 		elif first:
+			screen = "watching"
 			orbit = 0.0
 			pause_game(false)
 	if not stream.link:
+		if screen=="waiting":
+			home(stream.error)
+			return
 		pause_game(true)
 		if not viewer: hud.join_form(true)
 
 func _input(e:InputEvent) -> void:
+	if front.visible: return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_ESCAPE,KEY_F1]:
-		if run.finished: return
-		if hud.address.visible: hud.join_form(false)
-		elif not viewer or stream.link: pause_game(not paused)
+		if end_screen() or screen=="waiting": home()
+		elif hud.address.visible: hud.join_form(false)
+		elif in_match() or not viewer or stream.link: pause_game(not paused)
+		else: home()
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(e:InputEvent) -> void:
+	if front.visible or screen=="waiting": return
 	if e is InputEventKey and e.pressed and not e.echo:
-		if e.physical_keycode==KEY_R and (paused or run.finished) and not hud.address.visible:
-			restart()
-			return
-		if run.finished: return
 		if paused:
 			hud.menu_key(e)
 			return
@@ -155,13 +362,16 @@ func _unhandled_input(e:InputEvent) -> void:
 				hud.show_stats = true
 			KEY_F6: toggle_stream()
 			KEY_F7:
-				if not viewer and not stream.listener.is_listening():
+				if screen=="training" and not viewer and not stream.listener.is_listening():
 					pause_game(true)
 					hud.join_form(true)
 				return
 	if paused or run.finished: return
 	if e is InputEventMouseMotion:
-		look(e.screen_relative)
+		look(e.screen_relative*settings.sensitivity*.01*(camera.fov/58.0 if scope else 1.0))
+	if scope:
+		scope.handle(self,e)
+		return
 	if e is InputEventMouseButton:
 		if e.button_index==MOUSE_BUTTON_RIGHT and not viewer: looking = e.pressed
 		if not e.pressed: return
@@ -204,6 +414,9 @@ func mimic() -> void:
 	if station>=0:
 		cover = Training.ACTS[station]
 		cover_facing = house.tables[station]-player.place
+	elif social>=0:
+		cover = SOCIAL[social][2]
+		cover_facing = SOCIAL[social][0]-player.place
 	else:
 		var nearest := 2.3
 		var partner:Actor
@@ -227,6 +440,10 @@ func camera_tick(delta:float) -> void:
 		var dy := int(Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_UP))
 		if dx or dy: look(Vector2(dx,dy)*delta*650.0)
 		if not looking: orbit = lerpf(orbit,0,1.0-exp(-12*delta))
+	if scope:
+		camera.rotation = Vector3(clampf(pitch,-1.45,.2),yaw,0)
+		if not paused: scope.tick(self,delta,Input.is_physical_key_pressed(KEY_SPACE) and not Input.is_physical_key_pressed(KEY_TAB))
+		return
 	var back := Vector3.BACK.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw+orbit)
 	if viewer and viewer.target<0:
 		camera.rotation = Vector3(pitch,yaw,0)
@@ -251,7 +468,14 @@ func movement() -> Vector2:
 	return Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
 
 func _physics_process(delta:float) -> void:
-	if paused or run.finished or viewer: return
+	if screen=="front":
+		for a in people:
+			a.step(a.steer(house,people,delta),delta)
+		return
+	if screen=="waiting" or viewer or scope or run.finished or end_screen(): return
+	if paused:
+		if in_match(): advance(delta,Vector2.ZERO,false)
+		return
 	advance(delta,movement().rotated(-yaw),Input.is_physical_key_pressed(KEY_E))
 
 func set_ring(swapped:bool) -> void:
@@ -259,11 +483,17 @@ func set_ring(swapped:bool) -> void:
 	house.exhibit.material_override.albedo_color = Color("c5dcf2" if swapped else "ffc35e")
 
 func advance(delta:float,dir:Vector2,held:bool) -> void:
-	if viewer or paused or run.finished: return
+	if viewer or scope or (paused and not in_match()) or run.finished: return
 	if pilot>0:
 		pilot-=delta
 		if pilot<=0 or dir!=Vector2.ZERO: set_pilot(false)
 	station = -1
+	social = -1
+	if player.place.y>9:
+		for i in SOCIAL.size():
+			if player.place.distance_to(SOCIAL[i][0])<SOCIAL[i][1]:
+				social = i
+				break
 	for i in house.tables.size():
 		var offset:Vector2 = (player.place-house.tables[i]).abs()
 		if offset.x<(1.39 if i==0 else 2.26) and offset.y<1.78:
@@ -274,9 +504,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 	if run.update(delta,station,held,permitted):
 		if station==0:
 			set_ring(true)
-	if run.finished:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		hud.queue_redraw()
+	if run.finished and not in_match(): pause_game(true)
 	for a in people:
 		var d := dir
 		var prev := a.action
@@ -299,9 +527,14 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 		if prev!=a.action: run.record(a.pid,"action",a.action)
 
 func _process(delta:float) -> void:
+	if duel.phase!="idle": tick_duel(delta)
+	if screen=="front":
+		menu_camera(delta)
+		return
 	network_tick(delta)
-	if viewer and stream.link: viewer.animate(people,delta)
-	if viewer or (not paused and not run.finished): camera_tick(minf(delta,.1))
+	if screen=="front": return
+	if viewer and (stream.link or scope) and not end_screen(): viewer.animate(people,delta)
+	if screen!="waiting" and not end_screen() and (viewer or not paused): camera_tick(minf(delta,.1))
 	if not paused and not run.finished and bench>0:
 		frames.append(delta)
 		bench-=delta

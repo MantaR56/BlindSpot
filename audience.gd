@@ -50,7 +50,7 @@ func snapshot(game) -> PackedByteArray:
 	data.resize(HEADER+ROW*order.size())
 	data.encode_u32(0,MAGIC)
 	data[4] = order.size()
-	data[5] = int(game.paused) | (int(game.run.finished)<<1) | (int(game.run.done[0])<<2)
+	data[5] = int(game.paused and not game.in_match()) | (int(game.run.finished or game.duel.phase=="result")<<1) | (int(game.run.done[0])<<2)
 	data.encode_u32(6,roundi(game.run.elapsed*1000))
 	var off := HEADER
 	for index in order:

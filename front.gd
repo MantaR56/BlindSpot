@@ -1,0 +1,485 @@
+extends Control
+# Front-end navigation lives outside the simulation. The same geometry drives
+# drawing, mouse hits and keyboard focus at every aspect ratio.
+const INK := Color("091722")
+const SEA := Color("102935")
+const GOLD := Color("e6b96e")
+const IVORY := Color("fff0d3")
+const SOFT := Color("b7cacc")
+const MINT := Color("8ee1c2")
+const CORAL := Color("ff9c86")
+const RULE := Color("f6cb8052")
+const HOME := ["Тренировка","Создать лобби","Войти в лобби","Стать зрителем","Настройки","Выход"]
+const HINTS := ["Выполни три задания среди гостей особняка.","Играй за шпиона и пригласи снайпера по сети.","Найди шпиона с позиции снайпера.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру."]
+const PREFS := ["npc","quality","sensitivity","volume","fullscreen"]
+const RULES := ["npc","minutes","attempts","spectators"]
+const LABELS := {"npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Громкость","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
+var game
+var page := "home"
+var selection := 0
+var address := LineEdit.new()
+var notice := ""
+var font := ThemeDB.fallback_font
+var shadow := GradientTexture2D.new()
+var clock := 0.0
+var redraw_in := 0.0
+var copied := 0.0
+var ip_index := 0
+
+func setup(owner_game) -> void:
+	game = owner_game
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	shadow.gradient = Gradient.new()
+	shadow.gradient.offsets = PackedFloat32Array([0.0,.38,.54,.73,1.0])
+	shadow.gradient.colors = PackedColorArray([Color("05121bff"),Color("081724fc"),Color("081724ee"),Color("0a162374"),Color("0a162300")])
+	shadow.width = 512
+	shadow.height = 1
+	add_child(address)
+	address.text = "127.0.0.1"
+	address.placeholder_text = "IPv4 ведущего"
+	address.size = Vector2(394,58)
+	address.max_length = 15
+	address.keep_editing_on_text_submit = true
+	address.add_theme_font_size_override("font_size",22)
+	address.add_theme_color_override("font_color",IVORY)
+	address.add_theme_color_override("selection_color",Color("3c6268"))
+	address.add_theme_color_override("caret_color",GOLD)
+	for id in ["normal","focus"]:
+		var panel := StyleBoxFlat.new()
+		panel.bg_color = SEA
+		panel.set_border_width_all(1)
+		panel.border_color = GOLD if id=="focus" else RULE
+		panel.content_margin_left = 18
+		address.add_theme_stylebox_override(id,panel)
+	address.text_submitted.connect(func(_value): activate(0))
+	address.text_changed.connect(func(_value): notice="")
+	resized.connect(position_form)
+	address.hide()
+	show_home()
+
+func show_home(note:String="") -> void:
+	_switch("home")
+	notice = note
+
+func show_lobby() -> void:
+	ip_index = 0
+	copied = 0.0
+	_switch("lobby")
+
+func _switch(next:String, focus:int=0) -> void:
+	page = next
+	selection = focus
+	notice = ""
+	show()
+	mouse_default_cursor_shape = CURSOR_ARROW
+	address.visible = page in ["join","watch"]
+	if address.visible:
+		position_form()
+		address.grab_focus()
+		address.select_all()
+	queue_redraw()
+
+func position_form() -> void:
+	if address.visible: address.position = left()+Vector2(0,320)
+	queue_redraw()
+
+func _process(dt:float) -> void:
+	if not is_visible_in_tree(): return
+	clock += dt
+	copied = maxf(0.0,copied-dt)
+	redraw_in -= dt
+	if redraw_in<=0:
+		redraw_in = 1.0/25
+		queue_redraw()
+
+func left() -> Vector2:
+	return Vector2(roundf(clampf(size.x*.0625,64,128)),roundf((size.y-720)*.5))
+
+func middle() -> Vector2:
+	return (size*.5-Vector2(473,263)).round()
+
+func count() -> int:
+	match page:
+		"home","settings": return 6
+		"lobby":
+			if game.duel.phase=="connecting": return 1
+			if game.duel.is_host and not game.addresses.is_empty(): return 7
+			return 6
+	return 2
+
+func rect(i:int) -> Rect2:
+	var o := left()
+	match page:
+		"home": return Rect2(o+Vector2(0,229+55*i+(12 if i>=4 else 0)),Vector2(394,49))
+		"settings": return Rect2(o+Vector2(0,230+58*i+(18 if i==5 else 0)),Vector2(440,52))
+		"join","watch": return Rect2(o+Vector2(0,407+59*i),Vector2(394,50))
+		"exit": return Rect2(o+Vector2(0,331+61*i),Vector2(394,52))
+		"lobby":
+			o = middle()
+			if game.duel.phase=="connecting": return Rect2(o+Vector2(324,321),Vector2(298,52))
+			if i==0: return Rect2(o+Vector2(512,421),Vector2(384,54))
+			if i==5: return Rect2(o+Vector2(50,421),Vector2(378,54))
+			if i==6: return Rect2(o+Vector2(196,42),Vector2(224,43))
+			return Rect2(o+Vector2(512,158+(i-1)*55),Vector2(384,49))
+	return Rect2()
+
+func adjustable(i:int) -> bool:
+	return (page=="settings" and i<5) or (page=="lobby" and i>0 and i<=4)
+
+func change(key:String, current:int, step:int) -> int:
+	match key:
+		"npc": return clampi(current+step,8,60)
+		"minutes": return clampi(current+step,1,30)
+		"attempts": return clampi(current+step,1,5)
+		"spectators","fullscreen": return 1-current
+		"quality": return posmod(current+step,3)
+		"volume": return clampi(current+5*step,0,100)
+		"sensitivity": return clampi(current+5*step,25,200)
+	return current
+
+func activate(index:int, step:int=1) -> void:
+	if index<0 or index>=count(): return
+	selection = index
+	match page:
+		"home":
+			match index:
+				0: game.start_training()
+				1: game.create_lobby()
+				2: _switch("join")
+				3: _switch("watch")
+				4: _switch("settings")
+				5: _switch("exit")
+		"settings":
+			if index==5:
+				_switch("home",4)
+				return
+			var key:String = PREFS[index]
+			var next := change(key,int(game.settings[key]),step)
+			if key=="fullscreen": game.setting(key,bool(next))
+			else: game.setting(key,next)
+		"exit":
+			if index==0: _switch("home",5)
+			else: get_tree().quit()
+		"join","watch":
+			if index==1:
+				_switch("home",2 if page=="join" else 3)
+				return
+			var ip := address.text.strip_edges()
+			if not ip.is_valid_ip_address() or ip.contains(":"):
+				notice = "Проверь IPv4. Пример адреса — 192.168.1.5"
+				address.grab_focus()
+				return
+			address.release_focus()
+			if page=="watch": game.watch(ip)
+			else: game.join_lobby(ip)
+		"lobby":
+			if game.duel.phase=="connecting" or index==5: game.home()
+			elif index==0:
+				if game.duel.connected: game.duel.toggle_ready()
+			elif index==6:
+				if step==0 or game.addresses.size()==1:
+					if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+						DisplayServer.clipboard_set(game.addresses[ip_index])
+						copied = 1.6
+				else:
+					ip_index = posmod(ip_index+step,game.addresses.size())
+					copied = 0
+			else:
+				var key:String = RULES[index-1]
+				var value := change(key,int(game.duel.config[key]),step)
+				if value!=game.duel.config[key]: game.duel.set_rule(key,value)
+	queue_redraw()
+
+func back() -> void:
+	match page:
+		"home": _switch("exit")
+		"exit": _switch("home",5)
+		"settings": _switch("home",4)
+		"join","watch": activate(1)
+		"lobby": game.home()
+
+func _input(e:InputEvent) -> void:
+	if not game or not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed: return
+	if e.keycode==KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		if not e.echo: back()
+		return
+	if address.visible and address.has_focus() and e.keycode not in [KEY_UP,KEY_DOWN,KEY_TAB]: return
+	if e.keycode not in [KEY_UP,KEY_DOWN,KEY_TAB,KEY_LEFT,KEY_RIGHT,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: return
+	get_viewport().set_input_as_handled()
+	match e.keycode:
+		KEY_UP,KEY_DOWN,KEY_TAB:
+			if address.visible and address.has_focus():
+				address.release_focus()
+				selection = 0
+			else:
+				var up:bool = e.keycode==KEY_UP or (e.keycode==KEY_TAB and e.shift_pressed)
+				if address.visible and ((selection==1 and not up) or (selection==0 and up)):
+					address.grab_focus()
+				else: selection = posmod(selection+(-1 if up else 1),count())
+		KEY_LEFT,KEY_RIGHT:
+			if adjustable(selection) or (page=="lobby" and selection==6):
+				activate(selection,1 if e.keycode==KEY_RIGHT else -1)
+		_:
+			if not e.echo: activate(selection,0 if page=="lobby" and selection==6 else 1)
+	queue_redraw()
+
+func _gui_input(e:InputEvent) -> void:
+	if not game or not is_visible_in_tree(): return
+	if not (e is InputEventMouseMotion or e is InputEventMouseButton): return
+	if e is InputEventMouseButton and not e.pressed: return
+	mouse_default_cursor_shape = CURSOR_ARROW
+	for i in count():
+		var box := rect(i)
+		if not box.has_point(e.position): continue
+		selection = i
+		if not (page=="lobby" and i==0 and game.duel.phase!="connecting" and not game.duel.connected):
+			mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		queue_redraw()
+		if e is InputEventMouseButton and e.pressed:
+			accept_event()
+			if e.button_index==MOUSE_BUTTON_LEFT:
+				if page=="lobby" and i==6:
+					var d:float = box.end.x-e.position.x
+					activate(i,0 if d>=52 else (-1 if d>=29 else 1))
+				else: activate(i,-1 if e.position.x<box.end.x-98 else 1)
+			elif adjustable(i) and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				activate(i,1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+		return
+
+func txt(p:Vector2,s:String,px:=16,c:=IVORY,width:float=-1,align:=HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	draw_string(font,p,s,align,width,px,c)
+
+func line(a:Vector2,b:Vector2,c:=GOLD,w:=1.0) -> void:
+	draw_line(a,b,c,w,true)
+
+func diamond(o:Vector2,r:float,c:=GOLD) -> void:
+	draw_colored_polygon(PackedVector2Array([o+Vector2.UP*r,o+Vector2.RIGHT*r,o+Vector2.DOWN*r,o+Vector2.LEFT*r]),c)
+
+func arrow(o:Vector2,dir:int,c:Color) -> void:
+	line(o+Vector2(-dir*3,-5),o+Vector2(dir*2,0),c,1.8)
+	line(o+Vector2(-dir*3,5),o+Vector2(dir*2,0),c,1.8)
+
+# Geometric lettering traced at fixed cap height. The O doubles as a sight.
+func title(o:Vector2) -> void:
+	draw_set_transform(o)
+	var paths := [
+		[0,53,0,0,15,0], [0,23,15,23], [0,53,15,53],
+		[47,0,47,53,74,53], [91,0,91,53],
+		[114,53,114,0,144,53,144,0],
+		[167,53,167,0,173,0], [167,53,173,53],
+		[249,0,236,0], [236,24,244,28], [244,53,228,53],
+		[273,53,273,0,287,0], [273,29,287,29],
+		[359,0,394,0], [376.5,0,376.5,53]]
+	for p in paths:
+		var points := PackedVector2Array()
+		for i in range(0,p.size(),2): points.append(Vector2(p[i],p[i+1]))
+		draw_polyline(points,IVORY,2.7,true)
+	for a in [[15,11.5,11.5],[15,38,15],[173,26.5,26.5],[244,40.5,12.5],[287,14.5,14.5]]:
+		draw_arc(Vector2(a[0],a[1]),a[2],-PI*.5,PI*.5,32,IVORY,2.7,true)
+	draw_arc(Vector2(236,12),12,PI*.5,PI*1.5,26,IVORY,2.7,true)
+	draw_set_transform(o+Vector2(334,26.5),0,Vector2(.71,1))
+	draw_arc(Vector2.ZERO,26.5,0,TAU,64,IVORY,3.0,true)
+	draw_set_transform(o)
+	diamond(Vector2(334,26.5),6,GOLD)
+	line(Vector2(0,-1),Vector2(0,54),IVORY,5)
+	line(Vector2(47,0),Vector2(47,54),IVORY,5)
+	line(Vector2(91,0),Vector2(91,53),IVORY,5)
+	line(Vector2(167,-1),Vector2(167,54),IVORY,5)
+	line(Vector2(273,-1),Vector2(273,53),IVORY,5)
+	line(Vector2(376.5,0),Vector2(376.5,53),IVORY,5)
+	draw_set_transform(Vector2.ZERO)
+
+func emblem(o:Vector2) -> void:
+	for s in [-1,1]:
+		line(o+Vector2(53*s,0),o+Vector2(197*s,0),RULE)
+		line(o+Vector2(59*s,5),o+Vector2(163*s,5),RULE)
+		diamond(o+Vector2(63*s,0),3)
+		for j in 6:
+			var a := Vector2(s*(6+j*6),-1)
+			var h := (33-j*4.4)*(1+.045*sin(clock*1.45+j*.6))
+			line(o+a,o+Vector2(a.x,-h),GOLD,1.6)
+			line(o-a,o+Vector2(-a.x,h),GOLD,1.6)
+	line(o+Vector2(0,-39),o+Vector2(0,39),GOLD,2)
+	draw_colored_polygon(PackedVector2Array([o+Vector2(-48,0),o+Vector2(0,-23),o+Vector2(48,0),o+Vector2(0,23)]),INK)
+	for s in [-1,1]:
+		line(o+Vector2(-47,0),o+Vector2(0,s*21),GOLD,1.6)
+		line(o+Vector2(47,0),o+Vector2(0,s*21),GOLD,1.6)
+	draw_circle(o,13,GOLD,true,-1,true)
+	draw_circle(o+Vector2(2.5*sin(clock*.8),0),6.5,INK,true,-1,true)
+	diamond(o+Vector2(4,-4),3.7,IVORY)
+
+func icon(center:Vector2, index:int, c:Color) -> void:
+	draw_set_transform(center)
+	match index:
+		0:
+			draw_circle(Vector2.ZERO,9,c,false,1.6,true)
+			draw_circle(Vector2.ZERO,4,c,false,1.5,true)
+			diamond(Vector2.ZERO,1.9,c)
+		1:
+			draw_rect(Rect2(-8,-8,16,16),c,false,1.5)
+			line(Vector2(-4,0),Vector2(4,0),c,1.5)
+			line(Vector2(0,-4),Vector2(0,4),c,1.5)
+		2,5:
+			var s := -1 if index==5 else 1
+			line(Vector2(0,-9),Vector2(8*s,-9),c,1.5)
+			line(Vector2(8*s,-9),Vector2(8*s,9),c,1.5)
+			line(Vector2(0,9),Vector2(8*s,9),c,1.5)
+			line(Vector2(-10*s,0),Vector2(2*s,0),c,1.5)
+			arrow(Vector2(0 if index==2 else 8,0),1,c)
+		3:
+			for s in [-1,1]:
+				line(Vector2(-11,0),Vector2(0,7*s),c,1.6)
+				line(Vector2(11,0),Vector2(0,7*s),c,1.6)
+			draw_circle(Vector2.ZERO,3,c,true,-1,true)
+		4:
+			for i in 3:
+				line(Vector2(-9,-7+i*7),Vector2(9,-7+i*7),c,1.5)
+				diamond(Vector2(4 if i==1 else -4,-7+i*7),3.5,c)
+	draw_set_transform(Vector2.ZERO)
+
+func button(i:int, label:String, pictogram:bool=false) -> void:
+	var box := rect(i)
+	var sel := selection==i
+	var p := box.position
+	var mid := box.get_center()
+	if sel:
+		var w := box.size.x
+		var h := box.size.y
+		var edge := PackedVector2Array([p+Vector2(7,0),p+Vector2(w-7,0),p+Vector2(w,7),p+Vector2(w,h-7),p+Vector2(w-7,h),p+Vector2(7,h),p+Vector2(0,h-7),p+Vector2(0,7)])
+		draw_polygon(edge,PackedColorArray([Color("ffe2a4"),GOLD,GOLD,GOLD,GOLD,Color("f7ce8c"),Color("f7ce8c"),Color("ffe2a4")]))
+		var end := Vector2(box.end.x-26,mid.y)
+		arrow(end,1,INK)
+		line(end-Vector2(14,0),end,INK,1.6)
+	elif not pictogram:
+		draw_rect(box,SEA)
+		draw_rect(box,RULE,false,1)
+	if pictogram: icon(Vector2(p.x+29,mid.y),i,INK if sel else GOLD)
+	txt(Vector2(p.x+(60 if pictogram else 20),mid.y+7),label,20 if pictogram else 18,INK if sel else IVORY)
+
+func option(i:int,key:String,value:int) -> void:
+	var box := rect(i)
+	var sel := selection==i
+	var caption := str(value)
+	match key:
+		"quality": caption = ["Низкая","Средняя","Высокая"][value]
+		"sensitivity","volume": caption += " %"
+		"fullscreen","spectators": caption = "Да" if value else "Нет"
+		"minutes": caption += " мин"
+	var mid := box.get_center()
+	var x := box.end.x-98
+	draw_rect(box,Color("214149") if sel else Color("122e3bee"))
+	if sel: draw_rect(Rect2(box.position,Vector2(3,box.size.y)),GOLD)
+	txt(Vector2(box.position.x+17,mid.y+6),LABELS[key],17,IVORY)
+	txt(Vector2(x-60,mid.y+6),caption,17,GOLD if sel else MINT,120,HORIZONTAL_ALIGNMENT_CENTER)
+	for s in [-1,1]:
+		arrow(Vector2(x+s*74,mid.y),s,GOLD if sel else SOFT)
+
+func lobby() -> void:
+	var duel = game.duel
+	var o := middle()
+	draw_rect(Rect2(Vector2.ZERO,size),Color("04101aa6"))
+	var box := Rect2(o,Vector2(946,526))
+	draw_rect(box,Color("0a1a26fa"))
+	draw_rect(Rect2(o+Vector2(473,0),Vector2(473,526)),Color("112935f3"))
+	draw_rect(box.grow(-8),RULE,false,1)
+	for x in [8,938]:
+		for y in [8,518]:
+			var p := o+Vector2(x,y)
+			line(p,p+Vector2(40*signi(473-x),0),GOLD,2)
+			line(p,p+Vector2(0,40*signi(263-y)),GOLD,2)
+	if duel.phase=="connecting":
+		emblem(o+Vector2(473,174))
+		txt(o+Vector2(0,271),"Подключение к лобби…",30,IVORY,946,HORIZONTAL_ALIGNMENT_CENTER)
+		button(0,"Отмена")
+		return
+	txt(o+Vector2(50,76),"Лобби",38)
+	var loc := "Локальная сеть"
+	if duel.is_host and not game.addresses.is_empty():
+		loc = "Скопировано" if copied>0 else game.addresses[ip_index%game.addresses.size()]
+		if game.addresses.size()>1: loc += "    ‹   ›"
+		if selection==6: draw_rect(rect(6),SEA)
+	elif not duel.is_host: loc = "Вы в сети"
+	txt(o+Vector2(184,70),loc,17,MINT,237,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(512,68),"ПРАВИЛА МАТЧА",18,GOLD)
+	txt(o+Vector2(752,68),"Версия  %02d" % duel.revision,14,SOFT,144,HORIZONTAL_ALIGNMENT_RIGHT)
+	for x in [50,512]: line(o+Vector2(x,101),o+Vector2(x+382,101),RULE)
+	txt(o+Vector2(50,139),"Особняк     /     Шпион и снайпер",17,SOFT)
+	txt(o+Vector2(512,139),"Изменения сбросят готовность обоих.",15,SOFT)
+	for i in 2:
+		var y := 199+i*86
+		var me:bool = duel.is_host==(i==0)
+		var ready_now:bool = duel.host_ready if i==0 else duel.guest_ready
+		var status := "Готов" if ready_now else "Не готов"
+		if i==1 and not duel.connected: status = "Нет игрока"
+		var accent := MINT if ready_now else GOLD
+		diamond(o+Vector2(61,y-8),9,accent)
+		diamond(o+Vector2(61,y-8),4,INK)
+		var role := "Шпион" if i==0 else "Снайпер"
+		txt(o+Vector2(86,y),role+("  ·  Вы" if me else ""),22)
+		txt(o+Vector2(289,y-2),status,16,accent,139,HORIZONTAL_ALIGNMENT_RIGHT)
+		txt(o+Vector2(86,y+28),"Выполнить три задания" if i==0 else "Вычислить шпиона среди гостей",15,SOFT)
+	var hint := "Игра начнётся, когда оба будут готовы."
+	if duel.is_host and not duel.connected: hint = "Передай второму игроку свой IPv4."
+	if duel.error: hint = duel.error
+	txt(o+Vector2(50,375),hint,15,CORAL if duel.error else MINT,383)
+	for i in RULES.size():
+		var key:String = RULES[i]
+		option(i+1,key,duel.config[key])
+	button(5,"В главное меню")
+	var agreed:bool = duel.host_ready if duel.is_host else duel.guest_ready
+	if duel.connected: button(0,"Снять готовность" if agreed else "Я готов")
+	else:
+		var wait_box := rect(0)
+		draw_rect(wait_box,SEA)
+		draw_rect(wait_box,RULE,false,1)
+		draw_arc(wait_box.position+Vector2(29,27),8,clock*2,clock*2+4.3,24,GOLD,2,true)
+		txt(wait_box.position+Vector2(53,34),"Ждём снайпера…",18,SOFT)
+
+func _draw() -> void:
+	if not game: return
+	if page=="lobby":
+		lobby()
+		return
+	var o := left()
+	draw_rect(Rect2(Vector2.ZERO,size),Color("04121c32"))
+	draw_texture_rect(shadow,Rect2(0,0,(o.x+436)/.54,size.y),false)
+	for s in [-1,1]:
+		var edge := Vector2(26,26 if s==-1 else size.y-26)
+		line(edge,edge+Vector2(65,0),GOLD)
+		line(edge,edge+Vector2(0,-s*132),GOLD)
+		line(edge+Vector2(6,-6*s),edge+Vector2(40,-6*s),RULE)
+		line(edge+Vector2(6,-6*s),edge+Vector2(6,-80*s),RULE)
+		diamond(edge+Vector2(0,-132*s),3,GOLD)
+	line(Vector2(26,158),Vector2(26,size.y-158),RULE)
+	emblem(o+Vector2(197,81))
+	if page=="home":
+		title(o+Vector2(0,142))
+		for i in HOME.size(): button(i,HOME[i],true)
+		line(o+Vector2(0,452),o+Vector2(394,452),RULE)
+		if notice.is_empty(): txt(o+Vector2(0,631),HINTS[selection],15,SOFT,449)
+	elif page=="settings":
+		txt(o+Vector2(0,192),"Настройки",42)
+		for i in PREFS.size():
+			var key:String = PREFS[i]
+			option(i,key,int(game.settings[key]))
+		button(5,"Назад")
+		txt(o+Vector2(0,630),"Число NPC для тренировки и нового лобби.",15,SOFT)
+	elif page=="exit":
+		txt(o+Vector2(0,192),"Выйти из игры?",41)
+		button(0,"Остаться")
+		button(1,"Выйти")
+	else:
+		var watch := page=="watch"
+		txt(o+Vector2(0,192),"Стать зрителем" if watch else "Войти в лобби",41)
+		txt(o+Vector2(0,247),"Наблюдай за игрой со свободной камерой." if watch else "Твоя роль в матче — снайпер.",17,SOFT)
+		txt(o+Vector2(0,303),"IPv4 ведущего",16,GOLD)
+		button(0,"Подключиться")
+		button(1,"Назад")
+		txt(o+Vector2(0,570),"Локальная сеть     /     TCP %d" % (28731 if watch else 28732),14,SOFT)
+	if notice: txt(o+Vector2(0,631),notice,15,CORAL,471)
+	line(o+Vector2(0,656),o+Vector2(394,656),RULE)
+	var keys := "↑ ↓    Выбор     ·     Enter    ОК     ·     Esc    Назад"
+	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
+	txt(o+Vector2(0,684),keys,13,SOFT)
+	txt(o+Vector2(319,684),"0.3.0",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)

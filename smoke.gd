@@ -61,6 +61,7 @@ func interruptions() -> void:
 
 func start() -> void:
 	root.add_child(game)
+	game.start_training()
 	game.set_process(false)
 	game.set_physics_process(false)
 	await physics_frame
@@ -133,7 +134,7 @@ func start() -> void:
 		total+=a.reached
 		retries+=a.retries
 		if a.reached>0: active+=1
-		expect(absf(a.position.x)<13 and absf(a.position.z)<9,"inside")
+		expect(absf(a.position.x)<13 and a.position.z> -9 and a.position.z<17,"inside")
 		expect(not a.restricted or a.room!="Архив","private zone")
 		if a.seat!=-1: expect(house.seats[a.seat].owner==a.pid,"seat owner")
 	expect(active>=game.population*.75,"moving NPCs")

@@ -1,7 +1,9 @@
 extends Node3D
 
 # Each moving part uses a single vertex-coloured surface.
-static var fabric: StandardMaterial3D
+static var fabric: ShaderMaterial
+var cloth_color: Color
+var cloth_type := 1.0
 var builder := SurfaceTool.new()
 var torso: Node3D
 var head: Node3D
@@ -37,6 +39,9 @@ func tri(a: Vector3, b: Vector3, c: Vector3) -> void:
 # Profiles run from bottom to top. Each row gives height, radii, optional z and x offsets.
 func shape(color: Color, profile: Array, sides := 10) -> void:
 	builder.set_color(color)
+	var surface := 3.0 if color==Color("f5bd61") else 0.0
+	if color==cloth_color: surface = cloth_type
+	builder.set_uv(Vector2(surface,0))
 	var prev: Array[Vector3] = []
 	for row in profile:
 		var center := Vector3(row[4] if row.size()>4 else 0, row[0], row[3] if row.size()>3 else 0)
@@ -59,9 +64,8 @@ func bead(c: Color, x: float, y: float, z: float, w: float, h: float, d: float) 
 
 func setup(variant: int, role: String) -> void:
 	if not fabric:
-		fabric = StandardMaterial3D.new()
-		fabric.vertex_color_use_as_albedo = true
-		fabric.roughness = .73
+		fabric = ShaderMaterial.new()
+		fabric.shader = preload("res://tailoring.gdshader")
 	var k := absi(variant)
 	clock = k*2.4
 	var skin := Color(["d1946f","92533c","f2be94","ae7354","6d3e32","e7aa7a","c4835f"][k%7])
@@ -75,6 +79,8 @@ func setup(variant: int, role: String) -> void:
 		"guard": coat = Color("1d2b42")
 		"staff": coat = ivory
 		"vip": coat = Color("9b313e")
+	cloth_color = coat
+	cloth_type = 2.0 if gown else 1.0
 	var pants := dark if role in ["staff","guard"] or coat.r>.8 else coat.darkened(.22)
 	var sleeve := skin if gown else coat
 	var trim := gold if role != "staff" else Color("97373e")
@@ -89,6 +95,13 @@ func setup(variant: int, role: String) -> void:
 		shape(trim, [[1.066,.165,.135],[1.12,.154,.125]])
 		shape(skin, [[1.31,.012,.018,-.159],[1.39,.143,.119,-.017],[1.433,.09,.095]])
 		bead(gold,0,1.34,-.16,.019,.032,.01)
+		for j in 11:
+			var a := (j-5)*.24
+			bead(ivory,.139*sin(a),1.348+.07*absf(a),-.154*cos(a),.012,.013,.012)
+		# A ribbon knot and a small clasp on the back of the sash.
+		for side in [-1,1]:
+			bead(coat.lightened(.09),side*.054,1.097,.146,.057,.043,.028)
+		bead(gold,0,1.097,.164,.028,.03,.021)
 	else:
 		shape(ivory, [[1.15,.009,.018,-.131],[1.31,.086,.041,-.137],[1.421,.095,.075,-.04]])
 		for s in [-1,1]:

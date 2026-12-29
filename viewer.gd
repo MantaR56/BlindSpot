@@ -103,4 +103,4 @@ func fly(game,dt:float) -> void:
 		offset[axis] = move[axis]
 		var query := PhysicsRayQueryParameters3D.create(p,p+offset+offset.normalized()*.2,1|8)
 		if game.get_world_3d().direct_space_state.intersect_ray(query).is_empty(): p+=offset
-	game.camera.position = p.clamp(Vector3(-12.4,.4,-8.4),Vector3(12.4,3.86,8.52))
+	game.camera.position = p.clamp(Vector3(-12.4,.4,-8.4),Vector3(12.4,3.86,16.45))
