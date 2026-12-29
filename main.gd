@@ -17,7 +17,7 @@ var practice:SpyBot
 var front := Front.new()
 var addresses := PackedStringArray()
 var screen := "front"
-var settings := {"npc":30,"quality":2,"sensitivity":100,"volume":85,"fullscreen":false}
+var settings := {"npc":30,"quality":2,"sensitivity":100,"volume":85,"music":50,"play_music":false,"fullscreen":false}
 var backdrop := 0.0
 var stream := Audience.new()
 var viewer: Viewer
@@ -64,6 +64,7 @@ func _ready() -> void:
 			if typeof(value)==typeof(settings[key]): settings[key] = value
 	settings.npc = clampi(settings.npc,8,60)
 	settings.quality = clampi(settings.quality,0,2)
+	settings.music = clampi(settings.music,0,100)
 	settings.volume = clampi(settings.volume,0,100)
 	settings.sensitivity = clampi(settings.sensitivity,25,200)
 	seed_value = randi_range(1,999999)
@@ -98,12 +99,13 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.7.0 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.7.1 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
+	if settings[key]==value: return
 	settings[key] = value
-	apply_preferences()
+	if key=="volume" or key=="fullscreen" or key=="quality": apply_preferences()
 	var prefs := ConfigFile.new()
 	for name_key in settings: prefs.set_value("game",name_key,settings[name_key])
 	if prefs.save("user://preferences.cfg")!=OK: push_warning("Настройки действуют до выхода")

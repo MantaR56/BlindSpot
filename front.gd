@@ -11,9 +11,9 @@ const CORAL := Color("ff9c86")
 const RULE := Color("f6cb8052")
 const HOME := ["Тренировка","Создать лобби","Войти в лобби","Стать зрителем","Настройки","Выход"]
 const HINTS := ["Попробуй обе роли в одиночной игре.","Играй за шпиона и пригласи снайпера по сети.","Найди шпиона с позиции снайпера.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
-const PREFS := ["npc","quality","sensitivity","volume","fullscreen"]
+const PREFS := ["npc","quality","sensitivity","volume","music","play_music","fullscreen"]
 const RULES := ["npc","minutes","attempts","spectators","cough"]
-const LABELS := {"cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Громкость","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
+const LABELS := {"cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
 var game
 const ORDER := [0,1,2,3,6,4,5]
 var salon := preload("res://salon.gd").new()
@@ -108,7 +108,7 @@ func count() -> int:
 		"home": return ORDER.size()
 		"training": return 3
 		"salon": return 5
-		"settings": return 7
+		"settings": return PREFS.size()+2
 		"controls": return 12
 		"lobby":
 			if game.duel.phase=="connecting": return 1
@@ -126,7 +126,7 @@ func rect(i:int) -> Rect2:
 			if i==2: return Rect2(o+Vector2(0,552),Vector2(414,50))
 			return Rect2(o+Vector2(0,255+133*i),Vector2(414,119))
 		"salon": return Rect2(o+Vector2(0,241+65*i+(25 if i==4 else 0)),Vector2(406,54))
-		"settings": return Rect2(o+Vector2(0,218+54*i),Vector2(440,49))
+		"settings": return Rect2(o+Vector2(0,207+45*i),Vector2(440,41))
 		"controls": return Rect2(o+Vector2(0,175+36*i),Vector2(440,33))
 		"join","watch": return Rect2(o+Vector2(0,407+59*i),Vector2(394,50))
 		"exit": return Rect2(o+Vector2(0,331+61*i),Vector2(394,52))
@@ -140,16 +140,16 @@ func rect(i:int) -> Rect2:
 	return Rect2()
 
 func adjustable(i:int) -> bool:
-	return (page=="salon" and i<4) or (page=="settings" and i<5) or (page=="lobby" and i>0 and i<=5)
+	return (page=="salon" and i<4) or (page=="settings" and i<PREFS.size()) or (page=="lobby" and i>0 and i<=5)
 
 func change(key:String, current:int, step:int) -> int:
 	match key:
 		"npc": return clampi(current+step,8,60)
 		"minutes": return clampi(current+step,1,30)
 		"attempts": return clampi(current+step,1,5)
-		"spectators","fullscreen": return 1-current
+		"spectators","fullscreen","play_music": return 1-current
 		"cough","quality": return posmod(current+step,3)
-		"volume": return clampi(current+5*step,0,100)
+		"volume","music": return clampi(current+5*step,0,100)
 		"sensitivity": return clampi(current+5*step,25,200)
 	return current
 
@@ -190,15 +190,15 @@ func activate(index:int, step:int=1) -> void:
 			else: capture = index
 			queue_redraw()
 		"settings":
-			if index==5:
+			if index==PREFS.size():
 				_switch("controls")
 				return
-			if index==6:
+			if index==PREFS.size()+1:
 				_switch("home",4)
 				return
 			var key:String = PREFS[index]
 			var next := change(key,int(game.settings[key]),step)
-			if key=="fullscreen": game.setting(key,bool(next))
+			if key in ["fullscreen","play_music"]: game.setting(key,bool(next))
 			else: game.setting(key,next)
 		"exit":
 			if index==0: _switch("home",5)
@@ -240,7 +240,7 @@ func back() -> void:
 		"salon": _switch("home",6)
 		"exit": _switch("home",5)
 		"settings": _switch("home",4)
-		"controls": _switch("settings",5)
+		"controls": _switch("settings",PREFS.size())
 		"join","watch": activate(1)
 		"lobby": game.home()
 
@@ -480,8 +480,8 @@ func option(i:int,key:String,value:int) -> void:
 	var caption := str(value)
 	match key:
 		"quality": caption = ["Низкая","Средняя","Высокая"][value]
-		"sensitivity","volume": caption += " %"
-		"fullscreen","spectators": caption = "Да" if value else "Нет"
+		"sensitivity","volume","music": caption += " %"
+		"fullscreen","spectators","play_music": caption = "Да" if value else "Нет"
 		"minutes": caption += " мин"
 		"cough": caption = ["По облику","Мужской","Женский"][value]
 	var mid := box.get_center()
@@ -604,9 +604,9 @@ func _draw() -> void:
 		for i in PREFS.size():
 			var key:String = PREFS[i]
 			option(i,key,int(game.settings[key]))
-		button(5,"Управление снайпером")
-		button(6,"Назад")
-		txt(o+Vector2(0,630),"Число NPC для тренировки и нового лобби.",15,SOFT)
+		button(PREFS.size(),"Управление снайпером")
+		button(PREFS.size()+1,"Назад")
+		txt(o+Vector2(0,630),"В паузе музыку можно изменить клавишами J и ← →." if selection in [4,5] else "Настройки сохраняются автоматически.",14,SOFT)
 	elif page=="exit":
 		txt(o+Vector2(0,192),"Выйти из игры?",41)
 		button(0,"Остаться")
@@ -624,7 +624,7 @@ func _draw() -> void:
 	var keys := "↑ ↓    Выбор     ·     Enter    ОК     ·     Esc    Назад"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.7.0",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.7.1",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)

@@ -11,6 +11,7 @@ var results := ""
 const CORAL := Color("ff9a79")
 var address := LineEdit.new()
 var selection := 0
+var music_drag := false
 
 func setup(game) -> void:
 	sim = game
@@ -25,6 +26,7 @@ func setup(game) -> void:
 	address.hide()
 
 func menu_open(on:bool) -> void:
+	music_drag = false
 	mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
 	selection = 0
 	address.hide()
@@ -88,6 +90,13 @@ func activate(i:int) -> void:
 
 func menu_key(e:InputEventKey) -> void:
 	if address.visible: return
+	if not sim.end_screen():
+		if e.physical_keycode==KEY_J:
+			toggle_music()
+			return
+		if e.keycode in [KEY_LEFT,KEY_RIGHT]:
+			change_music(5 if e.keycode==KEY_RIGHT else -5)
+			return
 	if e.physical_keycode==KEY_L and sim.in_match():
 		sim.duel.vote_lobby()
 		return
@@ -112,8 +121,56 @@ func button_rect(i:int) -> Rect2:
 	if sim.end_screen(): return Rect2(size*.5+Vector2(-169,37+i*56),Vector2(338,46))
 	return Rect2(size*.5+Vector2(-388,10+i*52 if address.visible else -79+i*47),Vector2(312,41))
 
+func toggle_music() -> void:
+	sim.setting("play_music",not sim.settings.play_music)
+	queue_redraw()
+
+func change_music(step:int) -> void:
+	sim.setting("music",clampi(sim.settings.music+step,0,100))
+	queue_redraw()
+
+func music_bar() -> void:
+	draw_rect(Rect2(0,482,876,58),Color("101c2afc"))
+	draw_rect(Rect2(0,482,3,58),GOLD)
+	line_at(23,517,"Музыка в игре",LIGHT,17)
+	var on:bool = sim.settings.play_music
+	draw_rect(Rect2(174,494,122,34),MINT if on else Color("273e50"))
+	line_at(189,517,"J    Включена" if on else "J    Выкл.",PANEL if on else LIGHT,15)
+	line_at(329,517,"Громкость",LIGHT,16)
+	line_at(462,517,"−",GOLD,21)
+	draw_rect(Rect2(500,509,238,4),Color("425461"))
+	var width:float = 238*sim.settings.music*.01
+	draw_rect(Rect2(500,509,width,4),GOLD)
+	draw_circle(Vector2(500+width,511),6,GOLD)
+	line_at(761,517,"+",GOLD,20)
+	line_at(797,517,"%d %%" % sim.settings.music,LIGHT,15)
+
 func _gui_input(e:InputEvent) -> void:
 	if not sim or not sim.paused: return
+	if music_drag:
+		if e is InputEventMouseButton and not e.pressed: music_drag = false
+		if e is InputEventMouseMotion:
+			music_drag = (e.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0
+			if music_drag:
+				var x:float = e.position.x-size.x*.5+438
+				sim.setting("music",clampi(roundi((x-500)/238*20)*5,0,100))
+				queue_redraw()
+				return
+	if not address.visible and not sim.end_screen() and e is InputEventMouseButton and e.pressed:
+		var pos:Vector2 = e.position-size*.5+Vector2(438,236)
+		if Rect2(0,482,876,58).has_point(pos):
+			if e.button_index==MOUSE_BUTTON_LEFT:
+				if pos.x<305: toggle_music()
+				elif pos.x>=488 and pos.x<=750:
+					music_drag = true
+					sim.setting("music",clampi(roundi((pos.x-500)/238*20)*5,0,100))
+					queue_redraw()
+				elif pos.x>=750: change_music(5)
+				elif pos.x>=438: change_music(-5)
+			elif e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				change_music(5 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -5)
+			accept_event()
+			return
 	if e is InputEventMouseMotion or e is InputEventMouseButton:
 		for i in choices().size():
 			if button_rect(i).has_point(e.position):
@@ -170,7 +227,7 @@ func _draw() -> void:
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
 	line_at(236,53,"Цели    %d / %d" % [t.done.count(true),t.REQUIRED],MINT,16)
 	line_at(43,84,sim.player.room,LIGHT,18)
-	line_at(272,83,"ШПИОН" if sim.in_match() else "0.7.0",MUTED,13)
+	line_at(272,83,"ШПИОН" if sim.in_match() else "0.7.1",MUTED,13)
 	draw_line(Vector2(43,99),Vector2(342,99),Color("ffffff33"))
 	for i in t.JOBS.size():
 		var y:int = 123+i*28
@@ -398,6 +455,7 @@ func menu() -> void:
 		line_at(612,122+i*32,hints[i][1],LIGHT,15)
 	draw_line(Vector2(448,375),Vector2(823,375),Color("ffffff33"))
 	for i in 2: line_at(448,406+i*23,note[i],MUTED,15)
+	if not join: music_bar()
 	draw_set_transform(Vector2.ZERO)
 
 func plan() -> void:

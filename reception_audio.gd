@@ -19,11 +19,12 @@ func _ready() -> void:
 	var jazz:AudioStreamOggVorbis = AudioStreamOggVorbis.load_from_file(track) if FileAccess.file_exists(track) else load(track)
 	jazz.loop = true
 	music.stream = jazz
-	music.volume_db = -18
+	music.volume_db = -80
 	add_child(music)
 	if audible:
 		hall.play()
 		music.play()
+		music.stream_paused = true
 	for id in ["click","focus","mark","release"]:
 		var path := "res://audio/%s.wav" % id
 		var cue := AudioStreamPlayer.new()
@@ -39,12 +40,18 @@ func play(id:String,pitch:=1.0,level:=-6.0) -> void:
 	cue.volume_db = level
 	cue.play()
 
+func music_gain(game) -> float:
+	if game.screen!="front" and not game.settings.play_music: return 0.0
+	# Half volume matches the original menu mix. Leave space for the cough.
+	return game.settings.music*.01*db_to_linear(-3.0)
+
 func mix_room(game,dt:float) -> void:
 	if not audible: return
-	var lobby:bool = game.screen=="front"
-	var target := -9.0 if lobby else -80.0
-	music.volume_db = lerpf(music.volume_db,target,1.0-exp(-5*dt))
-	music.stream_paused = not lobby and music.volume_db < -70
+	var target := music_gain(game)
+	var gain := lerpf(music.volume_linear,target,1.0-exp(-10*dt))
+	if absf(gain-target)<.001: gain = target
+	music.volume_linear = gain
+	if music.stream_paused!=(gain==0.0): music.stream_paused = gain==0.0
 	var level := -10.0
 	if game.screen=="front": level = -24
 	elif game.paused: level = -80
