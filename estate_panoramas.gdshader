@@ -1,6 +1,5 @@
 shader_type spatial;
 render_mode unshaded;
-uniform bool window = false;
 varying vec3 world;
 varying vec3 axis;
 varying vec3 anchor;
@@ -25,65 +24,6 @@ float noise2(vec2 p) {
 float line(float d,float w) {
 	float px=max(.00001,fwidth(d)*.52);
 	return 1.-smoothstep(w-px,w+px,abs(d));
-}
-// Each layer has its own apparent depth, roof profile and scales.
-// The angle term is shared by adjacent panes so no seams move at the frames.
-vec3 city(vec2 p,vec2 eye) {
-	vec2 sky=p+eye*vec2(3.2,.35);
-	float t=smoothstep(.22,1.,sky.y);
-	vec3 c=mix(vec3(.58,.27,.25),vec3(.025,.055,.145),t);
-	c=mix(c,vec3(.127,.22,.41),.76*(1.-abs(t-.46)*2.));
-	vec2 dust=sky*vec2(1.7,13.);
-	c+=.079*(noise2(dust)+noise2(dust*2.)*.43-.6);
-	vec2 stars=sky*vec2(14.,42.);
-	float sp=hash(floor(stars));
-	c+=smoothstep(.94,1.,sp)*(.012/(.016+dot(fract(stars)-.5,fract(stars)-.5)));
-	float halo=length((sky-vec2(-1.92,.817))*vec2(.325,1.));
-	c+=vec3(.76,.88,1.)*(.28*exp(-halo*7.)+.39*exp(-halo*21.)+1.-smoothstep(.055,.058,halo));
-	for(int i=0;i<4;i++){
-		float f=float(i);
-		vec2 layer=p+eye*vec2(2.42-.58*f,.28-.069*f);
-		float y=layer.y;
-		float tower=layer.x*(3.25-.82*f)+f*14.61;
-		float id=floor(tower);
-		float k=hash(vec2(id,3.+f));
-		float seed=hash(vec2(id,1.+f));
-		float x=fract(tower)-.5;
-		float width=.372+.118*seed;
-		float base=.36-.093*f+(k-.22)*(.287+.048*f);
-		float needle=step(.73,seed);
-		float tip=base+needle*.113;
-		float terrace=floor(max(0.,y-base+.077)*36.);
-		float edge=width-abs(x)-min(terrace,6.)*(.045+.03*seed);
-		float windows=8.+floor((1.-k)*6.);
-		float period=(73.-12.*f);
-		if(needle>.5 && y>base) {
-			float d=length(vec2(x*.26,y-tip));
-			c+=vec3(1.,.165,.08)*(.000036/(.00004+d*d))*(.8+.2*sin(TIME*3.+id));
-		}
-		if(y<base&&edge>.0){
-			vec3 tint=mix(vec3(.66,.88,1.),vec3(1.,.61,.29),step(.49,seed));
-			float side=step(seed*.43-.12,x);
-			vec3 front=mix(vec3(.13,.21,.34),vec3(.024,.043,.115),f*.31)*(.68+.42*side);
-			vec2 cells=vec2((x+.5)*windows,y*period);
-			float lamp=hash(floor(cells)+vec2(id*16.,f*33.));
-			float floor_light=hash(vec2(id,floor(cells.y)));
-			vec2 w=abs(fract(cells)-.5);
-			float sill=1.-smoothstep(.17,.335,max(w.x*.94,w.y*1.14));
-			float lit=step(.44+.26*floor_light,lamp);
-			front+=lit*(.14+.79*lamp)*(.6+.31*side)*mix(tint,vec3(1.,.88,.59),floor_light)*(.095+sill);
-			front+=vec3(.053,.081,.142)*(1.-smoothstep(.0,.13,w.x));
-			float outline=1.-smoothstep(.003,.022,edge);
-			float rim=1.-smoothstep(.001,.008,base-y);
-			front+=tint*(rim*.43+outline*.29+step(.42,k)*(.08+.17*step(.91,floor_light))*(1.-smoothstep(.02,.09,w.y)));
-			c=mix(front,vec3(.43,.34,.51),.32*(1.-f/3.));
-		} else if(y>=base&&y<tip&&abs(x)<.012) {
-			c=vec3(.79,.74,.53);
-		}
-	}
-	// Narrow vertical reflections and a soft warm wash inside the glass.
-	c+=vec3(.92,.56,.25)*(.028*pow(abs(cos(eye.x*12.+.8)),12.)+.037*pow(abs(cos(eye.x*12.)),23.));
-	return c;
 }
 vec3 landscape(vec2 p) {
 	float x=p.x;
@@ -182,35 +122,19 @@ void fragment() {
 	float x=side?world.z:world.x;
 	vec2 p=vec2(x,(world.y-1.25)/3.);
 	vec3 c;
-	if(window){
-		vec3 eye=normalize(world-CAMERA_POSITION_WORLD);
-		c=city(p,vec2(side?eye.z:eye.x,eye.y));
-		// A repeated double flash over the garden skyline, visible to all roles.
-		if (!side && anchor.z>16. && abs(anchor.x)<1.) {
-			float t = mod(TIME,2.4);
-			float signal_light = exp(-85.*(t-.38)*(t-.38))+exp(-85.*(t-.85)*(t-.85));
-			vec2 d = vec2(p.x+.32*eye.x-.58,world.y-2.32+.15*eye.y);
-			float bulb = .0013/(dot(d,d)+.00074);
-			float flare = exp(-abs(d.y)*225.-abs(d.x)*12.);
-			c += vec3(.38,1.,.84)*(.13+signal_light)*(bulb+flare);
-		}
-		vec2 edge=min(UV,vec2(1.)-UV);
-		c*=.79+.21*smoothstep(.0,.035,min(edge.x,edge.y));
+	vec2 q=vec2((x-(side?anchor.z:anchor.x))/3.,p.y-.5);
+	if(side||(!side&&abs(anchor.z-9.)<.6)) {
+		c=astrolabe(q,anchor.z);
+	} else if(abs(anchor.x)>5.) {
+		c=fan(q,step(0.,anchor.x));
 	} else {
-		vec2 q=vec2((x-(side?anchor.z:anchor.x))/3.,p.y-.5);
-		if(side||(!side&&abs(anchor.z-9.)<.6)) {
-			c=astrolabe(q,anchor.z);
-		} else if(abs(anchor.x)>5.) {
-			c=fan(q,step(0.,anchor.x));
-		} else {
-			c=landscape(p);
-		}
-		vec2 edge=min(UV,vec2(1.)-UV);
-		vec2 e=edge*span;
-		float f=min(e.x,e.y);
-		c*=.67+.34*smoothstep(-.01,.26,f);
-		c+=vec3(.91,.67,.29)*(line(f-.064,.004)+.62*line(f-.091,.002));
-		c*=.88+.09*hash(floor(p*310.));
+		c=landscape(p);
 	}
+	vec2 edge=min(UV,vec2(1.)-UV);
+	vec2 e=edge*span;
+	float f=min(e.x,e.y);
+	c*=.67+.34*smoothstep(-.01,.26,f);
+	c+=vec3(.91,.67,.29)*(line(f-.064,.004)+.62*line(f-.091,.002));
+	c*=.88+.09*hash(floor(p*310.));
 	ALBEDO=OUTPUT_IS_SRGB?c:pow(c,vec3(2.2));
 }

@@ -30,8 +30,9 @@ static func panel(h,p:Vector3,w:float,angle:float,art:String) -> void:
 	Detail.frame(h,p,w,angle,art=="sky")
 	var f := Vector3.BACK.rotated(Vector3.UP,angle)
 	var right := Vector3.RIGHT.rotated(Vector3.UP,angle)
-	h.box(p,Vector3(w,3.15,.095),h.BRASS,angle)
-	h.box(p+f*.054,Vector3(w-.065,3.085,.033),BLACK,angle)
+	if art!="sky":
+		h.box(p,Vector3(w,3.15,.095),h.BRASS,angle)
+		h.box(p+f*.054,Vector3(w-.065,3.085,.033),BLACK,angle)
 	h.box(p+f*.078,Vector3(w-.18,2.978,.027),art,angle)
 	if art=="sky":
 		for dx in [-.28,0,.28]:

@@ -105,7 +105,15 @@ func finish_material(dye:String) -> Material:
 		var shade := ShaderMaterial.new()
 		shade.shader = preload("res://estate_shade.gdshader")
 		return shade
-	if dye in SURFACES or dye in ["sky","vista"]:
+	if dye in ["tower","beacon","sky"]:
+		var custom := ShaderMaterial.new()
+		if dye=="sky":
+			custom.shader = preload("res://estate_glass.gdshader")
+		else:
+			custom.shader = preload("res://estate_towers.gdshader")
+			custom.set_shader_parameter("beacon",dye=="beacon")
+		return custom
+	if dye in SURFACES or dye=="vista":
 		var custom := ShaderMaterial.new()
 		if dye in SURFACES:
 			custom.shader = FABRIC
@@ -113,7 +121,6 @@ func finish_material(dye:String) -> Material:
 			custom.set_shader_parameter("dye",Color(SURFACES[dye][1]))
 		else:
 			custom.shader = PANORAMA
-			custom.set_shader_parameter("window",dye=="sky")
 		return custom
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(dye)
@@ -168,7 +175,26 @@ func bake() -> void:
 func wall(x: float,z: float,w: float,d: float,paint:="silk") -> void:
 	building_side = exterior(Vector3(x,2.5,z))
 	solid(Vector3(x,2.5,z),Vector3(w,5,d))
-	box(Vector3(x,2.5,z),Vector3(w,5,d),paint)
+	# Keep the collision solid while opening real views through the glass.
+	if building_side in [EAST,WEST] or (building_side==SOUTH and x==0):
+		var side := building_side!=SOUTH
+		var length := d if side else w
+		var opening := 2.98
+		var pane := (3.70 if z==0 else 3.49) if side else 3.95
+		var count := 4 if z==0 else (2 if side else 3)
+		var gap := 4.-pane+.2
+		for row in [[.64,1.28],[4.63,.74]]:
+			box(Vector3(x,row[0],z),Vector3(w,row[1],d),paint)
+		for j in count+1:
+			var width := gap
+			var offset := 4.*j-2.*count
+			if j==0 or j==count:
+				width = (length-count*4.+gap)*.5
+				offset = signf(offset)*(length-width)*.5
+			box(Vector3(x,2.77,z)+(Vector3.BACK if side else Vector3.RIGHT)*offset,
+				Vector3(w,opening,width) if side else Vector3(width,opening,d),paint)
+	else:
+		box(Vector3(x,2.5,z),Vector3(w,5,d),paint)
 	box(Vector3(x,.575,z),Vector3(w+.032,.92,d+.032),"panels")
 	box(Vector3(x,4.748,z),Vector3(w+.153,.227,d+.153),"mahogany")
 	box(Vector3(x,4.62,z),Vector3(w+.181,.032,d+.181),"cove")
@@ -204,8 +230,7 @@ func setup() -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("ffe6cf")
 	e.ambient_light_energy = .54
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(INK)
+	preload("res://estate_city.gd").build(self,e)
 	env.environment = e
 	add_child(env)
 	var sun := DirectionalLight3D.new()
