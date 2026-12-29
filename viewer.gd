@@ -51,6 +51,8 @@ func apply(game, data:PackedByteArray) -> bool:
 		phases[i] = data.decode_u16(off+6)*.0001
 		speeds[i] = data[off+8]*.01
 		a.action = Stream.ACTS[data[off+9]]
+		a.hub = data[off+13]-1
+		if a.hub>=game.house.circles.size(): return false
 		if first:
 			a.position = markers[i]
 			a.body.rotation.y = angles[i]

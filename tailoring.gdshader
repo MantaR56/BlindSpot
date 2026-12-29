@@ -4,8 +4,22 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // The mesh packs a material selector in UV.x. Work in joint-local coordinates
 // so stripes stay sewn to each sleeve as the figure turns.
 varying vec3 local_point;
+uniform vec2 seated;
 void vertex() {
 	local_point = VERTEX;
+	// Rotate the pleated hem over the thighs and compress its depth at the
+	// seat. Only the chest instance receives this material parameter.
+	if (seated.x>0. && VERTEX.y<1.047) {
+		float drape = seated.x*(1.-smoothstep(.72,1.047,VERTEX.y));
+		float a = drape*(1.55-seated.y);
+		mat2 turn = mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)));
+		vec2 yz = VERTEX.yz-vec2(.914,0.);
+		yz.x -= min(.103,max(0.,.916-VERTEX.y)*.66)*drape;
+		yz.y *= 1.-.39*drape;
+		VERTEX.yz = turn*yz+vec2(.914,0.);
+		VERTEX.y += max(0.,.811-VERTEX.y)*seated.x;
+		NORMAL.yz = turn*NORMAL.yz;
+	}
 }
 
 float silk_thread(float coord, float width) {

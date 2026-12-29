@@ -17,6 +17,11 @@ const SURFACES := {
 }
 var exhibit: MeshInstance3D
 var tables := [Vector2(0,-3),Vector2(-10,-5.5),Vector2(10,5.5)]
+var targets := tables + [Vector2(0,16.75),Vector2(9.5,16.3),Vector2(-9.5,14.32)]
+var circles: Array[Vector2] = []
+var occupied_hubs := {}
+var resident := 0
+var chairs := [Vector2(-10.64,14.32),Vector2(-8.36,14.32)]
 const BRASS := "c38c47"
 const GLOW := "ffe3a0"
 const WALNUT := "512d29"
@@ -139,6 +144,7 @@ func spot(point: Vector2, look: Vector2, action: String) -> void:
 
 func salon(x:float,z:float) -> void:
 	var center := Vector2(x,z)
+	circles.append(center)
 	for j in 3:
 		spot(center+Vector2.from_angle(j*TAU/3)*.88,center,"talk")
 
@@ -217,8 +223,8 @@ func setup() -> void:
 			box(Vector3(p.x,h,p.y),Vector3(w+.06,.05,1.26),BRASS)
 		for side in [-1,1]:
 			for j in (1 if i==0 else 3):
-				spot(p+Vector2(j-1 if i else 0,1.42*side),p,"drink" if i==1 else "inspect")
-		sign_at(["ОРБИТА","Б А Р","БИБЛИОТЕКА"][i],Vector3(p.x,.61,p.y+.62))
+				spot(p+Vector2(j-1 if i else 0,1.42*side),p,["inspect","drink","read"][i])
+		sign_at(["ОРБИТА","Б А Р","БИБЛИОТЕКА"][i],Vector3(p.x,.61,p.y+.65))
 	exhibit = MeshInstance3D.new()
 	exhibit.mesh = TorusMesh.new()
 	exhibit.scale = Vector3.ONE*.46
@@ -256,6 +262,14 @@ func setup() -> void:
 			spot(Vector2(x,-7.95),Vector2(x,0),"idle")
 	DECOR.setup(self)
 	DETAIL.setup(self)
+	circles.append(targets[5])
+	solid(Vector3(0,.61,16.625),Vector3(1.7,1.22,.39))
+	for p in chairs:
+		solid(Vector3(p.x,.25,p.y),Vector3(.51,.50,.53),16)
+		walls.append(Rect2(p-Vector2(.255,.265),Vector2(.51,.53)))
+		spot(p-Vector2(0,1.32),targets[5],"visit")
+	for x in [-.54,.54]: spot(Vector2(x,15.72),targets[3],"look")
+	preload("res://reception_decor.gd").setup(self)
 	bake()
 	for restricted in [false,true]:
 		var grid := AStarGrid2D.new()

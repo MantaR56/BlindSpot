@@ -185,6 +185,15 @@ void fragment() {
 	if(window){
 		vec3 eye=normalize(world-CAMERA_POSITION_WORLD);
 		c=city(p,vec2(side?eye.z:eye.x,eye.y));
+		// A repeated double flash over the garden skyline, visible to all roles.
+		if (!side && anchor.z>16. && abs(anchor.x)<1.) {
+			float t = mod(TIME,2.4);
+			float signal_light = exp(-85.*(t-.38)*(t-.38))+exp(-85.*(t-.85)*(t-.85));
+			vec2 d = vec2(p.x+.32*eye.x-.58,world.y-2.32+.15*eye.y);
+			float bulb = .0013/(dot(d,d)+.00074);
+			float flare = exp(-abs(d.y)*225.-abs(d.x)*12.);
+			c += vec3(.38,1.,.84)*(.13+signal_light)*(bulb+flare);
+		}
 		vec2 edge=min(UV,vec2(1.)-UV);
 		c*=.79+.21*smoothstep(.0,.035,min(edge.x,edge.y));
 	} else {

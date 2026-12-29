@@ -39,6 +39,8 @@ const SOCIAL := [
 	[Vector2(9.5,16.3),2.32,"inspect","Посмотреть ноты"]
 ]
 var social := -1
+var party := preload("res://conversations.gd").new()
+var facing_window := false
 var cover_facing := Vector2.ZERO
 var paused := false
 var station := -1
@@ -64,11 +66,11 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--npc="): settings.npc = clampi(int(arg.get_slice("=",1)),8,60)
 		if arg.begins_with("--seed="): seed_value = absi(int(arg.get_slice("=",1)))%1000000
-	for ip in IP.get_local_addresses():
-		if ip.begins_with("192.168.") or ip.begins_with("10.") or (ip.begins_with("172.") and int(ip.get_slice(".",1)) in range(16,32)):
-			addresses.append(ip)
+	addresses = Audience.local_ips()
 	add_child(house)
 	house.setup()
+	add_child(party)
+	party.setup(house)
 	add_child(lighting)
 	lighting.setup(house)
 	add_child(camera)
@@ -90,7 +92,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.3.1 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.4.0 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -111,6 +113,9 @@ func apply_preferences() -> void:
 			get_window().mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 
 func reset_world(count:int) -> void:
+	party.reset()
+	house.occupied_hubs.clear()
+	house.resident = seed_value%2
 	for a in people:
 		remove_child(a)
 		a.queue_free()
@@ -160,19 +165,24 @@ func reset_world(count:int) -> void:
 			a.body.rotation.y = 0
 		else:
 			var index := (i*17+seed_value)%house.seats.size()
-			while house.seats[index].owner>=0 or (a.restricted and house.zone(house.seats[index].p)=="Архив"):
+			if i==5 and screen!="front":
+				party.seat(a,house,house.resident)
+				continue
+			if i in [3,6,7] and screen!="front":
+				index = house.seats.find_custom(func(point): return point.action=="talk" and point.face==house.circles[0])+[3,6,7].find(i)
+			while house.seats[index].action=="visit" or house.seats[index].owner>=0 or (a.restricted and house.zone(house.seats[index].p)=="Архив"):
 				index = (index+1)%house.seats.size()
 			var s := house.seats[index]
 			a.position = Vector3(s.p.x,0,s.p.y)
 			a.seat = index
 			s.owner = i
-			a.rest += i%5
+			a.rest += 16+i if i in [3,6,7] and screen!="front" else i%5
 			a.turn(s.face-s.p,1)
 	# A fixed entrance would immediately reveal the spy in competitive matches.
 	if screen=="duel":
 		var spots := []
 		for seat in house.seats:
-			if seat.owner<0 and house.zone(seat.p)!="Архив": spots.append(seat)
+			if seat.action!="visit" and seat.owner<0 and house.zone(seat.p)!="Архив": spots.append(seat)
 		if not spots.is_empty():
 			var spawn = spots.pick_random()
 			player.position = Vector3(spawn.p.x,0,spawn.p.y)
@@ -370,6 +380,9 @@ func _unhandled_input(e:InputEvent) -> void:
 	if paused or run.finished: return
 	if e is InputEventMouseMotion:
 		look(e.screen_relative*settings.sensitivity*.01*(camera.fov/58.0 if scope else 1.0))
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_H and (scope or not viewer):
+		party.enabled = not party.enabled
+		return
 	if scope:
 		scope.handle(self,e)
 		return
@@ -391,6 +404,8 @@ func _unhandled_input(e:InputEvent) -> void:
 			return
 		if e.keycode==KEY_CTRL: set_pilot(pilot<=0)
 		if e.physical_keycode==KEY_F: mimic()
+		if e.physical_keycode==KEY_X: chair_action()
+		if e.physical_keycode==KEY_C: converse()
 
 func look(motion:Vector2) -> void:
 	if looking: orbit = wrapf(orbit-motion.x*.003,-PI,PI)
@@ -405,30 +420,52 @@ func reset_camera() -> void:
 	if not viewer: yaw = player.body.rotation.y
 
 func set_pilot(on:bool) -> void:
-	if viewer or (on and run.cough_left>0): return
+	if viewer or player.chair>=0 or (on and run.cough_left>0): return
+	party.leave()
 	pilot = 12.0 if on else 0.0
 	player.release(house)
 	cover_time = 0
 
+func chair_action() -> void:
+	if viewer or pilot>0 or run.cough_left>0: return
+	if player.chair>=0:
+		if party.stand(player,house,people):
+			station = -1
+			cover_time = 0
+	elif party.chair_near>=0 and run.active<0:
+		party.leave()
+		party.seat(player,house,party.chair_near)
+		cover_time = 0
+		station = Training.TABLE
+
+func converse() -> void:
+	if viewer or pilot>0 or run.cough_left>0 or run.active>=0 or player.chair>=0: return
+	cover_time = 0
+	party.toggle(self)
+
+func nearby_guest() -> Actor:
+	var nearest := 2.3
+	var partner:Actor
+	for a in people:
+		var dist := player.place.distance_to(a.place)
+		if a!=player and dist<nearest and a.room==player.room and house.clear_segment(player.place,a.place,true):
+			partner = a
+			nearest = dist
+	return partner
+
 func mimic() -> void:
 	if viewer or run.cough_left>0 or pilot>0 or run.progress>0 or cover_time>0: return
+	party.leave()
 	if station>=0:
-		cover = Training.ACTS[station]
-		cover_facing = house.tables[station]-player.place
+		cover = Training.MASKS[station]
+		cover_facing = house.targets[station]-player.place
 	elif social>=0:
 		cover = SOCIAL[social][2]
 		cover_facing = SOCIAL[social][0]-player.place
 	else:
-		var nearest := 2.3
-		var partner:Actor
-		for a in people:
-			var dist := player.place.distance_to(a.place)
-			if a!=player and dist<nearest and a.room==player.room:
-				partner = a
-				nearest = dist
-		if not partner: return
-		cover_facing = partner.place-player.place
-		cover = "talk"
+		var partner := nearby_guest()
+		cover_facing = partner.place-player.place if partner else Vector2.ZERO
+		cover = "wave" if partner else "watch"
 	cover_time = Training.DURATION
 	run.record(0,"cover",cover)
 
@@ -451,7 +488,7 @@ func camera_tick(delta:float) -> void:
 		if not paused: viewer.fly(self,delta)
 		return
 	var subject:Actor = people[viewer.target] if viewer else player
-	var focus := subject.position+Vector3.UP*1.52
+	var focus := subject.position+subject.body.position+Vector3.UP*(1.52-.40*subject.body.sitting)
 	distance_setting = lerpf(distance_setting,zoom,1.0-exp(-14*delta))
 	var max_dist := distance_setting
 	if back.y>0: max_dist = minf(max_dist,2.38/back.y)
@@ -500,26 +537,47 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 		var offset:Vector2 = (player.place-house.tables[i]).abs()
 		if offset.x<(1.39 if i==0 else 2.26) and offset.y<1.78:
 			station = i
-	if dir!=Vector2.ZERO: cover_time=0
+	if player.place.distance_to(house.targets[3])<1.85: station = Training.WINDOW
+	if social==2: station = Training.PIANO
+	facing_window = Vector2.UP.rotated(-yaw-orbit).dot(Vector2.DOWN)>.78 and absf(pitch)<.69
+	if dir!=Vector2.ZERO:
+		cover_time=0
+		party.leave()
+		if player.chair>=0: party.stand(player,house,people)
+	if player.chair>=0: station = Training.TABLE
 	cover_time = maxf(0,cover_time-delta)
 	var permitted := pilot<=0 and cover_time<=0 and dir==Vector2.ZERO
+	if station==Training.WINDOW and not facing_window: permitted = false
 	if run.update(delta,station,held,permitted):
 		if station==0:
 			set_ring(true)
+	party.prepare(self,delta)
 	if run.finished and not in_match(): pause_game(true)
 	for a in people:
 		var d := dir
 		var prev := a.action
 		if a==player and run.cough_left>0:
-			a.action = "cough"
+			a.action = "sit_cough" if a.chair>=0 else "cough"
+		elif a.chair>=0:
+			d = Vector2.ZERO
+			if a==player and run.active==Training.TABLE: a.action = "sit_note"
+			elif a==player and cover_time>0: a.action = cover
+			elif a.voice: a.action = "sit_"+a.voice
+			else: a.action = "sit_read"
 		elif a!=player or pilot>0:
 			d = a.steer(house,people,delta)
 		elif run.active>=0:
 			a.action = Training.ACTS[station]
-			a.turn(house.tables[station]-a.place,delta)
+			a.turn(house.targets[station]-a.place,delta)
 		elif cover_time>0:
 			a.action = cover
 			a.turn(cover_facing,delta)
+		elif party.approach>=0:
+			d = party.walk_in(self,delta)
+			a.action = "walk" if d!=Vector2.ZERO else "idle"
+		elif party.joined>=0:
+			a.action = a.voice if a.voice else "idle"
+			a.turn(house.circles[party.joined]-a.place,delta)
 		else: a.action = "idle" if d==Vector2.ZERO else "walk"
 		a.step(d,delta)
 		var room := house.zone(a.place)
@@ -550,3 +608,4 @@ func _process(delta:float) -> void:
 	if refresh<=0:
 		hud.queue_redraw()
 		refresh = .05
+		party.display(self)

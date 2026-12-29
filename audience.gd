@@ -3,11 +3,11 @@ extends RefCounted
 # One-way protocol. No RPC, commands, scene paths or Variant deserialization.
 const PORT := 28731
 const LIMIT := 8
-const MAGIC := 0x31565342
+const MAGIC := 0x32565342
 const HEADER := 10
-const ROW := 13
+const ROW := 14
 const RATE := 1.0/20.0
-const ACTS := ["idle","walk","listen","talk","drink","inspect","cough"]
+const ACTS := ["idle","walk","listen","talk","drink","inspect","cough","swap","bug","file","look","score","read","watch","wave","sit","sit_talk","sit_listen","sit_note","sit_read","sit_cough"]
 const ROLES := ["guest","staff","vip","guard"]
 var listener := TCPServer.new()
 var clients: Array[StreamPeerTCP] = []
@@ -19,6 +19,15 @@ var idle := 0.0
 var error := ""
 var addresses := PackedStringArray()
 
+static func local_ips() -> PackedStringArray:
+	var ips := PackedStringArray()
+	for ip in IP.get_local_addresses():
+		if ip.contains(":"): continue
+		var second := int(ip.get_slice(".",1))
+		if ip.begins_with("192.168.") or ip.begins_with("10.") or (ip.begins_with("172.") and second in range(16,32)) or (ip.begins_with("100.") and second in range(64,128)):
+			ips.append(ip)
+	return ips
+
 func host(count:int, bind_ip := "*", port := PORT) -> bool:
 	stop_host()
 	error = ""
@@ -26,9 +35,7 @@ func host(count:int, bind_ip := "*", port := PORT) -> bool:
 		error = "Не удалось открыть TCP %d" % port
 		return false
 	addresses.clear()
-	for ip in IP.get_local_addresses():
-		if ip.begins_with("192.168.") or ip.begins_with("10.") or (ip.begins_with("172.") and int(ip.get_slice(".",1)) in range(16,32)):
-			addresses.append(ip)
+	addresses = local_ips()
 	order = range(count)
 	order.shuffle()
 	delay = 0.0
@@ -63,6 +70,7 @@ func snapshot(game) -> PackedByteArray:
 		data[off+9] = ACTS.find(actor.action)
 		data[off+10] = ROLES.find(actor.role)
 		data.encode_u16(off+11,actor.appearance)
+		data[off+13] = actor.hub+1
 		off += ROW
 	return data
 

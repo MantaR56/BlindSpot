@@ -119,7 +119,7 @@ static func music(h) -> void:
 			h.box(Vector3(9.5+s*.22,1.32-j*.045,16.072),Vector3(.32,.009,.012),BLACK)
 		for sz in [-1,1]:
 			h.box(Vector3(9.5+s*.497,.21,15.21+.171*sz),Vector3(.081,.42,.081),BLACK)
-	h.spot(Vector2(9.5,14.4),Vector2(9.5,16.3),"inspect")
+	h.spot(Vector2(9.5,14.4),Vector2(9.5,16.3),"score")
 	h.salon(10,11.44)
 
 static func lounge(h) -> void:
@@ -138,14 +138,12 @@ static func lounge(h) -> void:
 	for x in [-11.27,-7.73]:
 		h.box(Vector3(x,.807,16.095),Vector3(.27,.441,1.09),RUBY)
 	var table := Vector3(-9.5,0,14.32)
-	h.solid(table+Vector3.UP*.293,Vector3(1.24,.586,1.24))
-	for row in [[.08,.82,.09,h.BRASS],[.28,.181,.512,h.BRASS],[.54,1.25,.1,"stone"]]:
+	h.solid(table+Vector3.UP*.365,Vector3(1.24,.73,1.24))
+	for row in [[.08,.82,.09,h.BRASS],[.36,.181,.67,h.BRASS],[.65,1.21,.055,h.BRASS],[.68,1.25,.1,"stone"]]:
 		drum(h,table+Vector3.UP*row[0],row[1],row[2],row[3])
 	for j in 3:
-		drum(h,table+Vector3(.19*j-.17,.672,.05*(j%2)),.119,.174,h.GLOW,"vase")
+		drum(h,table+Vector3(.19*j-.17,.812,.05*(j%2)),.119,.174,h.GLOW,"vase")
 	h.salon(-9.5,11.26)
-	h.spot(Vector2(-10.92,14.11),Vector2(-9.5,14.32),"drink")
-	h.spot(Vector2(-8.08,14.11),Vector2(-9.5,14.32),"drink")
 
 static func cabinet(h,x:float,z:float,bottles:bool) -> void:
 	var face := -signf(z)

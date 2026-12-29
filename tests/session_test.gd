@@ -34,7 +34,7 @@ func test() -> void:
 		var pos:Vector2 = spy.SOCIAL[i][0]+Vector2(0,-1.7)
 		spy.player.position = Vector3(pos.x,0,pos.y)
 		spy.advance(.02,Vector2.ZERO,false)
-		expect(spy.social==i and spy.station<0,"new wing interaction")
+		expect(spy.social==i and spy.station==(4 if i==2 else -1),"new wing interaction")
 		spy.mimic()
 		expect(spy.cover_time>0 and spy.run.active<0,"cover only")
 		spy.cover_time=0

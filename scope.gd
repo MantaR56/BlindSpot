@@ -63,7 +63,7 @@ func pick(game) -> int:
 	var choice := -1
 	var center:Vector2 = game.hud.size*.5
 	for i in game.people.size():
-		var p:Vector3 = game.people[i].position+Vector3.UP*1.1
+		var p:Vector3 = game.people[i].position+Vector3.UP*(.83 if game.people[i].seated else 1.1)
 		if camera.is_position_behind(p): continue
 		var point := camera.unproject_position(p)
 		var dy := absf(point.y-camera.unproject_position(p+Vector3.UP*.58).y)
@@ -111,7 +111,7 @@ func draw(hud,game) -> void:
 	hud.line_at(hud.size.x-242,48,"Попытки    %d / %d" % [game.duel.attempts_left,game.duel.config.attempts],mint,17)
 	hud.line_at(hud.size.x-242,70,"Отмечено    %d" % marks.size(),ivory,14)
 	for id in marks:
-		var head:Vector3 = game.people[id].position+Vector3.UP*2.08
+		var head:Vector3 = game.people[id].position+Vector3.UP*(1.84 if game.people[id].seated else 2.15)
 		if not visible_at(game,head): continue
 		var pt:Vector2 = game.camera.unproject_position(head)
 		hud.draw_circle(pt,13,ink)

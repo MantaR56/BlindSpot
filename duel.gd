@@ -4,7 +4,7 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://audience.gd")
 const PORT := 28732
-const MAGIC := 0x31445342 # BSD1
+const MAGIC := 0x32445342 # BSD2
 const HEADER := 7
 const STATE_BYTES := 26
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
@@ -107,9 +107,7 @@ func host(bind_ip := "*",port := PORT) -> bool:
 	if listener.listen(port,bind_ip)!=OK:
 		_fail("Не удалось открыть TCP %d. Возможно, порт занят." % port)
 		return false
-	for ip in IP.get_local_addresses():
-		if ip.begins_with("192.168.") or ip.begins_with("10.") or (ip.begins_with("172.") and int(ip.get_slice(".",1)) in range(16,32)):
-			addresses.append(ip)
+	addresses = Audience.local_ips()
 	phase = "lobby"
 	return true
 

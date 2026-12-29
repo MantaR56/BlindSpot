@@ -9,6 +9,12 @@ var pid: int
 var role: String
 var preference: String
 var seat := -1
+var hub := -1
+var chair := -1
+var rise := Vector2.ZERO
+var voice := ""
+var seated:bool:
+	get: return action.begins_with("sit")
 var points := PackedVector2Array()
 var cursor := 0
 var rest := 0.0
@@ -36,7 +42,7 @@ func setup(id:int, kind:String, seed_value:int, variant: int = -1) -> void:
 	if role=="guard": preference = "idle"
 	if role=="staff": preference = "drink"
 	collision_layer = 2
-	collision_mask = 3 | (4 if restricted else 0)
+	collision_mask = 19 | (4 if restricted else 0)
 	motion_mode = MOTION_MODE_FLOATING
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -69,10 +75,14 @@ func choose(house: Estate) -> void:
 	for i in house.seats.size():
 		var s := house.seats[i]
 		var pt: Vector2 = s.p
+		if s.action=="visit" and (role!="guest" or s.p.x==house.chairs[house.resident].x): continue
 		if s.owner!=-1 or (restricted and house.zone(pt)=="Архив"): continue
 		var distance := place.distance_to(pt)
 		if distance<1.6: continue
 		var score := rng.randf() / (1.0+distance*.029)
+		if s.action=="talk":
+			score *= 1.19
+			if house.occupied_hubs.has(s.face): score *= 1.42
 		if s.action==preference and rng.randf()<.24: score *= 1.55
 		if not restricted and house.zone(pt)=="Архив": score *= 1.4
 		if score>best:
@@ -97,12 +107,11 @@ func steer(house:Estate, people:Array, delta:float) -> Vector2:
 			var s := house.seats[seat]
 			turn(s.face-place,delta)
 			action = s.action
-			if action=="talk":
-				action = "idle"
-				for other in people:
-					if other.pid!=pid and other.seat>=0 and other.rest>0 and house.seats[other.seat].face==s.face:
-						action = "listen" if (int(decision_time/2.3)+pid)%2 else "talk"
-						break
+			if action=="visit": action = "idle"
+			if action=="idle" and rest<2.1: action = "watch" if appearance%2 else "wave"
+			if action=="inspect" and s.face==house.tables[0] and appearance%3==0: action = "swap"
+			if action=="read" and appearance%3==1: action = "file"
+			if action=="talk": action = voice if voice else "idle"
 		else:
 			action = "idle"
 		if rest<=0: release(house)
@@ -112,7 +121,7 @@ func steer(house:Estate, people:Array, delta:float) -> Vector2:
 	while cursor<points.size() and place.distance_to(points[cursor])<(.56 if cursor==points.size()-1 else .32):
 		cursor+=1
 	if cursor>=points.size():
-		rest = rng.randf_range(3.2,8.0)
+		rest = rng.randf_range(8.0,16.0) if house.seats[seat].action=="talk" else rng.randf_range(3.2,8.0)
 		reached += 1
 		action = "idle"
 		return Vector2.ZERO
@@ -154,6 +163,11 @@ func turn(d:Vector2,delta:float) -> void:
 
 # Shared by manual control, temporary autopilot and NPCs.
 func step(d:Vector2,delta:float) -> void:
+	body.position = body.position.move_toward(Vector3.ZERO,delta*4.6)
+	if chair>=0:
+		velocity = Vector3.ZERO
+		body.animate(phase,0,action,delta)
+		return
 	turn(d,delta)
 	var nose := -body.transform.basis.z
 	var heading := nose.dot(Vector3(d.x,0,d.y))
