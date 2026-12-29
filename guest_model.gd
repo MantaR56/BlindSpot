@@ -9,6 +9,9 @@ var legs: Array[Node3D] = []
 var arms: Array[Node3D] = []
 var elbow: Node3D
 var glass: Node3D
+var cough_time := 0.0
+var coughing := false
+var sound: AudioStreamPlayer3D
 var clock := 0.0
 
 func begin() -> void:
@@ -151,27 +154,52 @@ func setup(variant: int, role: String) -> void:
 
 func animate(phase: float, speed: float, action: String, delta: float) -> void:
 	clock += delta
+	if action=="cough" and not coughing:
+		cough_time = 0.0
+		if not sound:
+			sound = AudioStreamPlayer3D.new()
+			if FileAccess.file_exists("res://cough.wav"):
+				sound.stream = AudioStreamWAV.load_from_file("res://cough.wav")
+			else:
+				sound.stream = load("res://cough.wav")
+			sound.unit_size = 4.0
+			sound.max_distance = 15.0
+			add_child(sound)
+			sound.position.y = 1.5
+		if AudioServer.get_driver_name()!="Dummy": sound.play()
+	coughing = action=="cough"
+	cough_time += delta
+	var tuck := smoothstep(0.0,.175,cough_time)*(1.0-smoothstep(.72,1.21,cough_time)) if coughing else 0.0
+	var pulse := 0.0
+	if coughing: pulse = exp(-pow((cough_time-.27)/.085,2.0)) + .8*exp(-pow((cough_time-.52)/.079,2.0))
+	# Rotate around the waist while the legs keep walking.
+	torso.rotation.x = -tuck*(.13+.2*pulse)
+	torso.position.z = -.95*sin(torso.rotation.x)
 	var walking := clampf(speed/1.48,0,1)
 	var stride := sin(phase)*walking
 	var beat := sin(clock*3.6)
-	var blend := 1.0-exp(-8*delta)
+	var blend := 1.0-exp((-30.0 if coughing else -8.0)*delta)
 	var drink := action=="drink"
 	var talk := action=="talk"
 	var inspect := action=="inspect"
-	torso.position.y = .005*sin(clock*2.1)+.019*absf(stride)
+	torso.position.y = .95*(1.0-cos(torso.rotation.x))+.005*sin(clock*2.1)+.019*absf(stride)
 	torso.rotation.y = .075*stride
 	head.rotation.y = .097*sin(clock*1.65)
 	head.rotation.z = .125 if action=="listen" else 0.0
-	head.rotation.x = lerpf(head.rotation.x,.23 if inspect else (-.11 if drink else .05*beat),blend)
+	head.rotation.x = lerpf(head.rotation.x,-tuck*(.25+.18*pulse) if coughing else (.23 if inspect else (-.11 if drink else .05*beat)),blend)
 	for i in 2:
 		var sign_side := 2*i-1
 		legs[i].rotation.x = sign_side*.366*stride
 		arms[i].rotation.z = sign_side*.095
 		var raise_arm := (.27 + .05*beat) if i==1 and (drink or talk or inspect) else 0.0
+		if i==1 and coughing:
+			raise_arm = 1.02*tuck+sign_side*.29*stride*tuck
+			arms[i].rotation.z -= .13*tuck
 		arms[i].rotation.x = lerpf(arms[i].rotation.x,raise_arm-sign_side*.29*stride,blend)
 	var bend := 2.12 if drink else (1.32 if inspect else (.94+.34*beat if talk else .06))
+	if coughing: bend = 2.14*tuck
 	elbow.rotation.x = lerpf(elbow.rotation.x,bend,blend)
-	elbow.rotation.z = lerpf(elbow.rotation.z,-.5 if drink else 0.0,blend)
+	elbow.rotation.z = lerpf(elbow.rotation.z,-.5 if drink else -.55*tuck,blend)
 	glass.visible = drink
 	if drink:
 		glass.basis = (torso.basis * arms[1].basis * elbow.basis).inverse()

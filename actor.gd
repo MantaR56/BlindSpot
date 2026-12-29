@@ -4,6 +4,7 @@ const Model = preload("res://guest_model.gd")
 const Estate = preload("res://estate.gd")
 const HABITS := ["talk","inspect","idle","drink"]
 var body := Model.new()
+var appearance: int
 var pid: int
 var role: String
 var preference: String
@@ -26,7 +27,7 @@ var restricted: bool
 var place: Vector2:
 	get: return Vector2(position.x,position.z)
 
-func setup(id:int, kind:String, seed_value:int) -> void:
+func setup(id:int, kind:String, seed_value:int, variant: int = -1) -> void:
 	pid = id
 	role = kind
 	restricted = kind in ["guest","vip"]
@@ -45,7 +46,8 @@ func setup(id:int, kind:String, seed_value:int) -> void:
 	shape.shape = cap
 	add_child(shape)
 	add_child(body)
-	body.setup(id+seed_value%17,role)
+	appearance = variant if variant>=0 else id+seed_value%17
+	body.setup(appearance,role)
 	body.rotation.y = rng.randf_range(-PI,PI)
 	rest = rng.randf_range(.1,2.4)
 	phase = rng.randf()*TAU
