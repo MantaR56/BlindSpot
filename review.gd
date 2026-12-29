@@ -1,7 +1,14 @@
 extends RefCounted
 
-# Local history only. On the remote sniper the unknown spy is just one of
-# the public rows until the host publishes its index in the result packet.
+const Archive = preload("res://archive.gd")
+var cinema := preload("res://replay_camera.gd").new()
+var recorder := preload("res://audience.gd").new()
+var poses := []
+var aims := []
+var spatial := false
+var loaded := false
+var status := ""
+
 var times := PackedFloat64Array()
 var frames := []
 var notes := []
@@ -14,15 +21,24 @@ var dragging := false
 var last_room := ""
 var clock := 0.0
 
-func sample(game,t:float) -> void:
+func sample(game,t:float,packet:=PackedByteArray()) -> void:
 	clock = t
 	if not times.is_empty() and t-times[-1]<.249 and not game.end_screen(): return
 	if game.people.is_empty(): return
+	if packet.is_empty():
+		if recorder.order.is_empty(): recorder.order = range(game.people.size())
+		packet = recorder.snapshot(game)
+	poses.append(packet)
+	aims.append(game.duel.aim)
 	var points := PackedVector2Array()
-	for a in game.people: points.append(a.place)
+	for i in packet[4]:
+		var off:int = recorder.HEADER+i*recorder.ROW
+		points.append(Vector2(packet.decode_s16(off),packet.decode_s16(off+2))*.001)
 	frames.append(points)
 	times.append(t)
 	if frames.size()>9600:
+		poses = poses.slice(1200)
+		aims = aims.slice(1200)
 		frames = frames.slice(1200)
 		times = times.slice(1200)
 
@@ -32,11 +48,14 @@ func note(id:int,label:String) -> void:
 
 func open(game) -> void:
 	if not game.end_screen() or times.is_empty(): return
-	spy = game.duel.spy_index if game.viewer else 0
+	if not loaded: spy = game.duel.spy_index if game.viewer else 0
 	if spy<0 or spy>=frames[0].size(): return
 	active = true
 	playing = false
 	cursor = times[-1]
+	rebuild(game)
+
+func rebuild(game) -> void:
 	events.clear()
 	last_room = ""
 	for i in frames.size():
@@ -45,8 +64,10 @@ func open(game) -> void:
 			events.append([times[i],room,false])
 			last_room = room
 	for item in notes:
-		if item[0]>=times[0] and item[1] in [spy,-1]:
-			events.append([minf(item[0],cursor),item[2],true])
+		if item[0]>=times[0] or times[0]<1.:
+			var label:String = item[2]
+			if item[1] not in [spy,-1]: label += "  ·  гость"
+			events.append([clampf(item[0],times[0],times[-1]),label,true,item[1]])
 	events.sort_custom(func(a,b): return a[0]<b[0])
 	game.hud.queue_redraw()
 
@@ -70,13 +91,34 @@ func event_row() -> int:
 	while i+1<events.size() and events[i+1][0]<=cursor: i+=1
 	return i
 
+func close(game) -> void:
+	if spatial: cinema.leave(game)
+	spatial = false
+	active = false
+	playing = false
+	dragging = false
+	if loaded: game.home()
+
 func input(game,e:InputEvent) -> void:
+	if spatial: cinema.input(game,e)
 	if e is InputEventKey and e.pressed:
 		match e.keycode:
 			KEY_ESCAPE,KEY_TAB:
 				if not e.echo:
-					active = false
+					close(game)
+					return
+			KEY_V:
+				if not e.echo:
 					dragging = false
+					spatial = not spatial
+					if spatial: cinema.enter(game,self)
+					else: cinema.leave(game)
+			KEY_F5:
+				if not e.echo and not loaded:
+					if game.in_match() and game.duel.connected and not game.duel.notes_done:
+						status = "Идёт обмен…"
+					else:
+						status = "Сохранено" if Archive.save(self) else "Ошибка записи"
 			KEY_SPACE:
 				if not e.echo:
 					if cursor>=times[-1]: cursor = times[0]
@@ -88,12 +130,15 @@ func input(game,e:InputEvent) -> void:
 			KEY_UP: seek(events[maxi(0,event_row()-1)][0])
 			KEY_DOWN: seek(events[mini(events.size()-1,event_row()+1)][0])
 	elif e is InputEventMouseButton or e is InputEventMouseMotion:
+		if spatial: return
 		var size:Vector2 = game.hud.size
 		var scale := minf(1.,minf((size.x-20.)/1060,(size.y-20.)/680))
 		var p:Vector2 = (e.position-size*.5)/scale+Vector2(530,340)
 		if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
 			dragging = e.pressed and Rect2(674,482,356,50).has_point(p)
-			if e.pressed and Rect2(678,616,345,42).has_point(p): active = false
+			if e.pressed and Rect2(678,616,345,42).has_point(p):
+				close(game)
+				return
 			if e.pressed and Rect2(680,160,343,280).has_point(p):
 				var i := clampi(event_row()-4,0,maxi(0,events.size()-8))+int((p.y-160)/35)
 				if i<events.size(): seek(events[i][0])

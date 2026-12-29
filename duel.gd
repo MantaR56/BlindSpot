@@ -4,11 +4,11 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://audience.gd")
 const PORT := 28732
-const MAGIC := 0x34445342 # BSD4
+const MAGIC := 0x35445342 # BSD5
 const HEADER := 7
 const STATE_BYTES := 64
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
-const QUEUE_LIMIT := 16384
+const QUEUE_LIMIT := 49152
 const TIMEOUT := 8.0
 const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0}
 const KEYS := ["npc","minutes","attempts","spectators","cough"]
@@ -16,7 +16,7 @@ const LOW := [8,1,1,0,0]
 const HIGH := [60,30,5,1,2]
 const PHASES := ["lobby","playing","result"]
 const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
-enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE }
+enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE }
 
 var phase := "idle"
 var is_host := false
@@ -38,6 +38,8 @@ var winner := ""
 var reason := ""
 var spy_index := -1
 var last_miss := -1
+var aim := Vector3.INF
+var _aim_delay := 0.0
 
 var listener := TCPServer.new()
 var _peer: StreamPeerTCP
@@ -65,7 +67,56 @@ func _reset_series() -> void:
 	host_spy = true
 	for pair in [wins,shots,hits,best_ms]: pair.fill(0)
 
+const MARKS := ["Метка снята","Под наблюдением","Вне подозрений","Сброс всех меток"]
+const TASKS := preload("res://training.gd").JOBS
+var remote_notes := []
+var notes_sent := false
+var notes_done := false
+var received_count := 0
+
+# Only reveal tasks and private observations after the identity is public.
+func exchange_notes(notes:Array) -> void:
+	if phase!="result" or notes_sent or not connected: return
+	notes_sent = true
+	var page := PackedByteArray()
+	page.resize(5)
+	page.encode_u32(0,round_id)
+	for entry in notes:
+		var code:int = (TASKS if is_spy() else MARKS).find(entry[2])
+		if code<0: continue
+		var offset := page.size()
+		page.resize(offset+6)
+		page.encode_u32(offset,roundi(entry[0]*1000))
+		page[offset+4] = spy_index+1 if is_spy() else entry[1]+1
+		page[offset+5] = code
+		if page.size()>=605:
+			_send(LOG_PAGE,page)
+			page.resize(5)
+	page[4] = 1
+	_send(LOG_PAGE,page)
+
+func _log_page(data:PackedByteArray) -> bool:
+	if data.size()<5 or (data.size()-5)%6!=0: return false
+	if data.decode_u32(0)!=round_id or phase=="lobby": return true
+	if phase!="result" or notes_done or data[4]>1: return false
+	var labels:Array = MARKS if is_spy() else TASKS
+	for offset in range(5,data.size(),6):
+		var id := data[offset+4]-1
+		var code := data[offset+5]
+		received_count += 1
+		if received_count>4096 or id>config.npc or code>=labels.size(): return false
+		if not is_spy() and id!=spy_index: return false
+		remote_notes.append([data.decode_u32(offset)*.001,id,labels[code]])
+	notes_done = data[4]==1
+	return true
+
 func _clear_match() -> void:
+	remote_notes.clear()
+	notes_sent = false
+	notes_done = false
+	received_count = 0
+	aim = Vector3.INF
+	_aim_delay = 0.0
 	elapsed = 0.0
 	host_back = false
 	guest_back = false
@@ -351,7 +402,8 @@ func _apply(data:PackedByteArray) -> bool:
 	round_id = data.decode_u32(4)
 	for i in KEYS.size(): config[KEYS[i]] = data[8+i]
 	phase = PHASES[data[13]]
-	if phase=="lobby": _latest = PackedByteArray()
+	if phase=="lobby":
+		_clear_match()
 	host_ready = (data[14]&1)!=0
 	guest_ready = (data[14]&2)!=0
 	final_phase = (data[14]&4)!=0
@@ -368,7 +420,34 @@ func _apply(data:PackedByteArray) -> bool:
 	connected = true
 	return true
 
+# Centimetre coordinates only. Keep the sniper's marks and target ID private.
+func send_aim(point:Vector3) -> void:
+	if not point.is_finite() or point.length_squared()>6400: return
+	if phase=="practice":
+		aim = point
+		return
+	if phase!="playing" or is_spy() or not connected: return
+	aim = point
+	if _aim_delay>0: return
+	_aim_delay = fmod(_aim_delay,Audience.RATE)+Audience.RATE
+	var data := PackedByteArray()
+	data.resize(14)
+	data.encode_u32(0,revision)
+	data.encode_u32(4,round_id)
+	for axis in 3: data.encode_s16(8+axis*2,roundi(point[axis]*100))
+	_send(AIM,data)
+
 func _receive(kind:int,data:PackedByteArray) -> bool:
+	if kind==AIM:
+		if not connected or data.size()!=14: return false
+		if phase!="playing" or not is_spy(): return true
+		if data.decode_u32(0)!=revision or data.decode_u32(4)!=round_id: return true
+		var point := Vector3.ZERO
+		for axis in 3: point[axis] = data.decode_s16(8+axis*2)*.01
+		if point.length_squared()>6400: return false
+		aim = point
+		return true
+	if kind==LOG_PAGE: return _log_page(data)
 	if kind==HEARTBEAT: return connected and data.is_empty()
 	if kind==STATE:
 		if phase in ["playing","result"]:
@@ -435,6 +514,7 @@ func _read() -> bool:
 	return true
 
 func tick(dt:float) -> void:
+	if phase=="playing" and not is_spy(): _aim_delay -= dt
 	if is_host and listener.is_listening() and listener.is_connection_available():
 		var incoming := listener.take_connection()
 		if _peer: incoming.disconnect_from_host()

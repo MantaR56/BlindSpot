@@ -263,6 +263,10 @@ func _input(e:InputEvent) -> void:
 		queue_redraw()
 		return
 	if not game or not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed: return
+	if page=="home" and e.keycode==KEY_F9:
+		get_viewport().set_input_as_handled()
+		game.load_replay()
+		return
 	if page=="salon" and e.keycode in [KEY_SPACE,KEY_LEFT,KEY_RIGHT]:
 		get_viewport().set_input_as_handled()
 		if e.keycode==KEY_SPACE:
@@ -299,6 +303,10 @@ func _gui_input(e:InputEvent) -> void:
 	if capture>=0: return
 	if not game or not is_visible_in_tree(): return
 	if not (e is InputEventMouseMotion or e is InputEventMouseButton): return
+	if page=="home" and preload("res://archive.gd").exists() and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and Rect2(left()+Vector2(0,657),Vector2(303,42)).has_point(e.position):
+		accept_event()
+		game.load_replay()
+		return
 	if page=="salon":
 		if e is InputEventMouseButton:
 			if e.button_index==MOUSE_BUTTON_LEFT:
@@ -625,9 +633,10 @@ func _draw() -> void:
 	if notice: txt(o+Vector2(0,631),notice,15,CORAL,471)
 	line(o+Vector2(0,656),o+Vector2(394,656),RULE)
 	var keys := "↑ ↓    Выбор     ·     Enter    ОК     ·     Esc    Назад"
+	if page=="home" and preload("res://archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.8.1",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.8.2",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)

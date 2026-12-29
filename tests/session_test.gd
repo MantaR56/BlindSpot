@@ -89,6 +89,9 @@ func test() -> void:
 	expect(sniper.scope.pick(sniper)==index,"reticle target")
 	sniper.review.open(sniper)
 	expect(not sniper.review.active,"no live review")
+	expect(spy.duel.aim.is_finite(),"spy receives sight position")
+	spy.review.note(0,"Забрать досье")
+	expect(sniper.review.notes.is_empty(),"private tasks until results")
 	sniper.review.note(index,"Под наблюдением")
 	sniper.scope.tick(sniper,.01,false)
 	for i in 10: sniper.scope.tick(sniper,.1,true)
@@ -98,6 +101,8 @@ func test() -> void:
 	sniper.review.open(sniper)
 	expect(sniper.review.active and sniper.review.spy==index,"review uses revealed guest")
 	expect(sniper.review.events.any(func(item): return item[1]=="Под наблюдением"),"personal marks")
+	expect(sniper.review.events.any(func(item): return item[1]=="Забрать досье"),"shared task")
+	expect(spy.review.notes.any(func(item): return item[1]==0 and item[2]=="Под наблюдением"),"public id maps to local spy")
 	sniper.review.active = false
 	sniper.hud.activate(0)
 	await tick()
@@ -122,6 +127,9 @@ func test() -> void:
 		if not packet.is_empty(): break
 	expect(packet==sniper.stream.snapshot(sniper),"spectator receives guest public frame via host")
 	audience.close()
+	expect(sniper.duel.aim.is_finite(),"aim after swap")
+	spy.review.note(-1,"Сброс всех меток")
+	sniper.review.note(0,"Заметить сигнал")
 	sniper.run.final_left = .45
 	await tick()
 	expect(spy.duel.final_phase,"last seconds shown")
@@ -129,6 +137,8 @@ func test() -> void:
 	await tick()
 	expect(sniper.duel.winner=="spy" and spy.end_screen(),"cover win")
 	expect(spy.duel.wins==[0,2] and sniper.duel.wins==spy.duel.wins,"series synchronized")
+	expect(spy.review.notes.any(func(item): return item[2]=="Заметить сигнал"),"guest tasks received")
+	expect(sniper.review.notes.any(func(item): return item[2]=="Сброс всех меток"),"host marks received")
 	spy.hud.activate(1)
 	await tick()
 	expect(spy.front.page=="home" and sniper.end_screen() and sniper.duel.winner=="spy","retain result when peer leaves")

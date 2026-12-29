@@ -100,7 +100,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.1 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.2 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -123,6 +123,7 @@ func apply_preferences() -> void:
 			get_window().mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 
 func reset_world(count:int,as_sniper:=false) -> void:
+	if review.spatial: review.cinema.leave(self)
 	practice = SpyBot.new() if as_sniper else null
 	review = preload("res://review.gd").new()
 	if scope: scope.close(self)
@@ -203,6 +204,25 @@ func reset_world(count:int,as_sniper:=false) -> void:
 			yaw = player.body.rotation.y
 	for a in people: a.room = house.zone(a.place)
 
+func load_replay() -> void:
+	var saved := preload("res://review.gd").new()
+	if not saved.Archive.load_into(saved):
+		front.notice = "Нет сохранённого повтора или файл повреждён"
+		front.queue_redraw()
+		return
+	reset_world(0)
+	screen = "archive"
+	review = saved
+	review.loaded = true
+	viewer = Viewer.new()
+	if not viewer.apply(self,review.poses[0]):
+		home("Не удалось открыть повтор")
+		return
+	front.hide()
+	hud.show()
+	pause_game(true)
+	review.open(self)
+
 func home(note:String="") -> void:
 	stream.close()
 	stream.error = ""
@@ -273,7 +293,7 @@ func in_match() -> bool:
 	return screen=="duel"
 
 func end_screen() -> bool:
-	return duel.phase=="result" or (screen=="training" and run.finished)
+	return screen=="archive" or duel.phase=="result" or (screen=="training" and run.finished)
 
 func begin_round() -> void:
 	screen = "duel"
@@ -323,7 +343,18 @@ func tick_duel(dt:float) -> void:
 						stream.host(people.size())
 				if stream.listener.is_listening():
 					stream.relay = packet
-				review.sample(self,packet.decode_u32(6)*.001)
+				review.sample(self,packet.decode_u32(6)*.001,packet)
+	if duel.phase=="result":
+		if not duel.notes_sent and duel.is_spy() and stream.listener.is_listening():
+			stream.relay = stream.snapshot(self)
+		duel.exchange_notes(review.notes)
+		if duel.notes_done and review.status=="Идёт обмен…": review.status = ""
+		if not duel.remote_notes.is_empty():
+			for item in duel.remote_notes:
+				if duel.is_spy() and item[1]>=0: item[1] = stream.order[item[1]]
+				review.notes.append(item)
+			duel.remote_notes.clear()
+			if review.active: review.rebuild(self)
 	if duel.phase=="result" and (not paused or hud.selection>=2):
 		pause_game(true)
 
@@ -369,7 +400,10 @@ func connect_view(address:String) -> void:
 	stream.join(address.strip_edges())
 
 func network_tick(dt:float) -> void:
-	if stream.listener.is_listening(): stream.broadcast(self,dt)
+	if stream.listener.is_listening():
+		if not in_match() and end_screen() and stream.relay.is_empty():
+			stream.relay = stream.snapshot(self)
+		stream.broadcast(self,dt)
 	if not stream.link: return
 	var bytes := stream.poll(dt)
 	if not bytes.is_empty():
@@ -537,6 +571,7 @@ func camera_tick(delta:float) -> void:
 		if not looking: orbit = lerpf(orbit,0,1.0-exp(-12*delta))
 	if scope:
 		scope.update(self,delta)
+		if viewer or practice: duel.send_aim(preload("res://aim.gd").point(self))
 		if practice and end_screen() and not paused: pause_game(true)
 		return
 	var back := Vector3.BACK.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw+orbit)
@@ -654,9 +689,11 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 	review.sample(self,run.elapsed)
 
 func _process(delta:float) -> void:
-	if review.active and review.playing:
+	if review.active:
 		review.tick(delta)
-		hud.queue_redraw()
+		if review.spatial: review.cinema.update(self,review,delta)
+		if review.playing or review.spatial or review.cursor>=review.times[-1]: hud.queue_redraw()
+		if review.loaded: return
 	audio.mix_room(self,delta)
 	if not practice and duel.phase!="idle": tick_duel(delta)
 	if screen=="front":

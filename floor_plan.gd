@@ -63,7 +63,7 @@ func render(game) -> void:
 	canvas.draw_set_transform(offset,0,Vector2.ONE*scale)
 	var replay:bool = game.review.active
 	frame(game.scope!=null and not replay,replay)
-	var room:String = "Внешний периметр" if game.scope else game.house.zone(game.player.place)
+	var room:String = "Внешний периметр" if game.scope or replay else game.house.zone(game.player.place)
 	if replay: room = game.house.zone(game.review.frames[game.review.row()][game.review.spy])
 	text(51,41,room,13,MINT)
 	if game.scope and not replay:
@@ -370,10 +370,19 @@ func review_sheet(game) -> void:
 		canvas.draw_polyline(route,GOLD,2.4,true)
 	for guest in r.frames[i].size():
 		if guest!=id: dot(O+r.frames[i][guest]*PX,4,MUTED)
+	var entry = r.events[r.event_row()]
+	if entry[2] and entry[3]>=0 and entry[3]!=id:
+		ring(O+r.frames[i][entry[3]]*PX,9,MINT,2)
 	var spy_pos:Vector2 = O+r.frames[i][id]*PX
 	dot(spy_pos,11,NIGHT)
 	ring(spy_pos,11,GOLD,2)
 	diamond(spy_pos,7,GOLD)
+	var target:Vector3 = r.aims[i]
+	if target.is_finite():
+		var marker:Vector2 = O+Vector2(target.x,target.z)*PX
+		if Rect2(24,60,625,550).has_point(marker):
+			ring(marker,8,Color("ff655f"),2)
+			dot(marker,4,Color("ff334d"))
 	text(222,647,"Шпион   ·   след за последние 25 с",14,GOLD)
 	text(686,71,"Разбор раунда",31,IVORY)
 	line(Vector2(686,92),Vector2(1016,92),BRASS)
@@ -398,7 +407,8 @@ func review_sheet(game) -> void:
 	var head := Vector2(686+330*(r.cursor-r.times[0])/duration,506)
 	line(Vector2(686,506),head,MINT,3)
 	dot(head,7,MINT)
-	text(686,559,"Пробел    Пуск / пауза",16,IVORY)
+	text(686,559,"Пробел   Пуск / пауза      V   3D",16,IVORY)
+	if not r.loaded: text(872,131,r.status if r.status else "F5   Сохранить",15,MINT)
 	text(686,590,"← →   5 секунд      ↑ ↓   Событие",15,MUTED)
 	canvas.draw_rect(Rect2(681,616,340,36),Color("193842"))
-	text(697,640,"Tab    Вернуться к итогам",16,MINT)
+	text(697,640,"Tab    Главное меню" if r.loaded else "Tab    Вернуться к итогам",16,MINT)
