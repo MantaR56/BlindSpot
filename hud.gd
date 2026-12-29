@@ -190,7 +190,7 @@ func _draw() -> void:
 		draw_rect(Rect2(w-260,22,236,64),PANEL)
 		line_at(w-246,47,"%d FPS     /     %d NPC" % [Engine.get_frames_per_second(),sim.people.size()-1],MINT)
 		line_at(w-246,71,results if results else "F3   Скрыть       F4   Замер 20 с",MUTED,13)
-	var tip := [["F","Поприветствовать" if sim.nearby_guest() else "Проверить часы"],["Tab","План"],["F1","Помощь"]]
+	var tip := [["F","Поприветствовать" if sim.nearby_guest() else "Проверить часы"],["Tab","План"],["Esc","Меню"]]
 	var extra := []
 	var i:int = sim.station
 	if sim.stream.error: tip = [["",sim.stream.error]]
@@ -380,7 +380,7 @@ func menu() -> void:
 	line_at(50,428,info,CORAL if sim.stream.error else MINT,15)
 	line_at(448,66,"К А К   С М О Т Р Е Т Ь" if join else "У П Р А В Л Е Н И Е",GOLD,15)
 	draw_line(Vector2(448,89),Vector2(823,89),Color("ffffff33"))
-	var hints := [["WASD","Ходьба"],["Мышь  /  ← ↑ ↓ →","Поворот камеры"],["C  /  X","Беседа  /  стул"],["H  /  ПКМ","Круги  /  осмотреться"],["E","Задание по подсказке"],["F  /  Ctrl","Имитация  /  автопилот"],["Tab","План особняка"],["F3  /  F4","Статистика  /  замер FPS"]]
+	var hints := [["WASD","Ходьба"],["Мышь","Поворот камеры"],["C  /  X","Беседа  /  стул"],["H  /  ПКМ","Круги  /  осмотреться"],["E","Задание по подсказке"],["F  /  Ctrl","Имитация  /  автопилот"],["Tab","План особняка"],["F3  /  F4","Статистика  /  замер FPS"]]
 	var note := ["Если прервать задание, шпион закашляется.","Повторить попытку можно через 1,25 с."]
 	if sim.scope:
 		var k = sim.controls

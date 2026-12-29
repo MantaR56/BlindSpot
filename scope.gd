@@ -230,7 +230,7 @@ func draw(hud,game) -> void:
 		var head:Vector3 = game.people[id].position+Vector3.UP*(1.72 if game.people[id].seated else 2.08)
 		if not game.camera.is_position_in_frustum(head): continue
 		var pt:Vector2 = game.camera.unproject_position(head)
-		if (pt.x<232 and pt.y<525) or pt.y<106 or pt.y>hud.size.y-90 or pt.distance_to(c)<44: continue
+		if (pt.x<232 and pt.y<177+60*mini(marks.size(),5)) or pt.y<106 or pt.y>hud.size.y-90 or pt.distance_to(c)<44: continue
 		hud.draw_circle(pt,13,INK)
 		hud.draw_arc(pt,13,0,TAU,32,GOLD,1,true)
 		hud.line_at(pt.x-8,pt.y+5,"%02d" % number(id),GOLD,13)

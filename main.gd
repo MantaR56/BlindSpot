@@ -379,7 +379,7 @@ func network_tick(dt:float) -> void:
 
 func _input(e:InputEvent) -> void:
 	if front.visible: return
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_ESCAPE,KEY_F1]:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:
 		if end_screen() or screen=="waiting": home()
 		elif hud.address.visible: hud.join_form(false)
 		elif in_match() or not viewer or stream.link: pause_game(not paused)
@@ -509,9 +509,6 @@ func blocked_nearby() -> bool:
 
 func camera_tick(delta:float) -> void:
 	if not paused:
-		var dx := int(Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_LEFT))
-		var dy := int(Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_UP))
-		if not scope and (dx or dy): look(Vector2(dx,dy)*delta*650.0)
 		if not looking: orbit = lerpf(orbit,0,1.0-exp(-12*delta))
 	if scope:
 		scope.update(self,delta)
