@@ -32,8 +32,10 @@ func play(id:String,pitch:=1.0,level:=-6.0) -> void:
 
 func mix_room(game,dt:float) -> void:
 	if not audible: return
-	var level := -6.0
+	var level := -10.0
 	if game.screen=="front": level = -14
 	elif game.paused: level = -23
 	elif game.scope: level = -12 if game.scope.optics else -16
-	hall.volume_db = lerpf(hall.volume_db,level,1.0-exp(-5*dt))
+	elif game.player and not game.viewer:
+		level = -18.0 if game.player.hub>=0 and game.player.voice in ["talk","listen"] else -80.0
+	hall.volume_db = lerpf(hall.volume_db,level,1.0-exp(-8*dt))
