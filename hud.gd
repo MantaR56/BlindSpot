@@ -49,7 +49,7 @@ func choices() -> Array:
 		return [["Подключиться","ENTER"],["Назад","ESC"]]
 	if sim.end_screen():
 		if sim.in_match() and not sim.duel.connected: return [["Главное меню","ESC"]]
-		return [["Вернуться в лобби" if sim.in_match() else "Начать заново","R"],["Главное меню","ESC"]]
+		return [["Реванш в лобби" if sim.in_match() else "Начать заново","R"],["Главное меню","ESC"]]
 	var home := ["Главное меню","M"]
 	if sim.in_match():
 		var vote := "Вернуться в лобби"
@@ -233,7 +233,7 @@ func _draw() -> void:
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
 	line_at(236,53,"Цели    %d / %d" % [t.done.count(true),t.REQUIRED],MINT,16)
 	line_at(43,84,sim.player.room,LIGHT,18)
-	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.0",MUTED,13)
+	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.1",MUTED,13)
 	draw_line(Vector2(43,99),Vector2(342,99),Color("ffffff33"))
 	for i in t.JOBS.size():
 		var y:int = 123+i*28
@@ -338,6 +338,25 @@ func prompts(items:Array,offset:=0,tint:=LIGHT,progress:=-1.0) -> void:
 		track.size.x *= clampf(progress,0,1)
 		draw_rect(track,GOLD)
 
+func series_table(c:Vector2) -> void:
+	var duel = sim.duel
+	var mine := 0 if duel.is_host else 1
+	var columns := [-282,-118,-35,148]
+	var labels := ["СЕРИЯ","В / П","ТОЧНОСТЬ","ЛУЧШЕЕ ВРЕМЯ"]
+	for j in columns.size():
+		line_at(c.x+columns[j],c.y-67,labels[j],GOLD,12)
+	draw_line(c+Vector2(-282,-57),c+Vector2(282,-57),Color("ceaa705c"))
+	for row in 2:
+		var i := mine if row==0 else 1-mine
+		var accuracy := "—"
+		if duel.shots[i]>0:
+			accuracy = "%d / %d  ·  %.0f%%" % [duel.hits[i],duel.shots[i],100.0*duel.hits[i]/duel.shots[i]]
+		var record := "%.1f с" % (duel.best_ms[i]*.001) if duel.hits[i]>0 else "—"
+		var values := ["Вы" if row==0 else "Соперник","%d / %d" % [duel.wins[i],duel.wins[1-i]],accuracy,record]
+		for j in columns.size():
+			line_at(c.x+columns[j],c.y-34+row*26,values[j],MINT if row==0 else LIGHT,16)
+	if duel.connected: center(c.y+20,"В следующем раунде вы поменяетесь ролями",MUTED,14)
+
 func results_menu() -> void:
 	var c := size*.5
 	var duel = sim.duel
@@ -350,17 +369,22 @@ func results_menu() -> void:
 		title = "Победа" if duel.winner=="sniper" else "Шпион скрылся"
 		detail = "%s    ·    Шпион № %02d    ·    Задания %d / 3" % [duel.reason,sim.scope.number(0),sim.run.done.count(true)]
 	elif match_over:
-		var won:bool = (duel.winner=="spy")==duel.is_host
+		var won:bool = (duel.winner=="spy")==duel.is_spy()
 		title = "Победил шпион" if duel.winner=="spy" else "Победил снайпер"
 		badge = "П О Б Е Д А" if won else "П О Р А Ж Е Н И Е"
 		detail = "%s     ·     Шпион   № %02d" % [duel.reason,duel.spy_index+1]
 	draw_rect(Rect2(Vector2.ZERO,size),Color("060d19ab"))
-	draw_rect(Rect2(c-Vector2(324,186),Vector2(648,372)),Color("0c1a28fd"))
-	draw_rect(Rect2(c-Vector2(316,178),Vector2(632,356)),Color("ceaa705c"),false,1)
-	center(c.y-124,badge,GOLD,14)
+	var extra := 100 if match_over else 0
+	var box := Rect2(c-Vector2(324,186+extra),Vector2(648,372+extra))
+	draw_rect(box,Color("0c1a28fd"))
+	draw_rect(box.grow(-8),Color("ceaa705c"),false,1)
+	center(c.y-124-extra,badge,GOLD,14)
 	if not sim.review.times.is_empty(): center(c.y+165,"Tab     Разбор раунда   →",MINT,16)
-	center(c.y-60,title,LIGHT,34)
-	center(c.y-12,detail,MUTED,17)
+	center(c.y-60-extra,title,LIGHT,34)
+	if match_over:
+		if duel.reason==duel.OUTCOMES[1]: detail += "     ·     %.1f с" % duel.elapsed
+		series_table(c)
+	center(c.y-12-extra,detail,MUTED,17)
 	if sim.practice:
 		var trail := PackedStringArray()
 		for event in sim.run.events:

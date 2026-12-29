@@ -522,7 +522,9 @@ func lobby() -> void:
 	txt(o+Vector2(512,68),"ПРАВИЛА МАТЧА",18,GOLD)
 	txt(o+Vector2(752,68),"Версия  %02d" % duel.revision,14,SOFT,144,HORIZONTAL_ALIGNMENT_RIGHT)
 	for x in [50,512]: line(o+Vector2(x,101),o+Vector2(x+382,101),RULE)
-	txt(o+Vector2(50,139),"Особняк     /     Шпион и снайпер",17,SOFT)
+	txt(o+Vector2(50,139),"Особняк",17,SOFT)
+	var mine := 0 if duel.is_host else 1
+	txt(o+Vector2(145,139),"Вы   %d  :  %d   Соперник" % [duel.wins[mine],duel.wins[1-mine]],16,GOLD,283,HORIZONTAL_ALIGNMENT_RIGHT)
 	txt(o+Vector2(512,139),"Изменения сбросят готовность обоих.",15,SOFT)
 	for i in 2:
 		var y := 199+i*86
@@ -533,10 +535,11 @@ func lobby() -> void:
 		var accent := MINT if ready_now else GOLD
 		diamond(o+Vector2(61,y-8),9,accent)
 		diamond(o+Vector2(61,y-8),4,INK)
-		var role := "Шпион" if i==0 else "Снайпер"
+		var spy:bool = duel.host_spy==(i==0)
+		var role := "Шпион" if spy else "Снайпер"
 		txt(o+Vector2(86,y),role+("  ·  Вы" if me else ""),22)
 		txt(o+Vector2(289,y-2),status,16,accent,139,HORIZONTAL_ALIGNMENT_RIGHT)
-		txt(o+Vector2(86,y+28),"Выполнить 3 из 6 заданий" if i==0 else "Вычислить шпиона среди гостей",15,SOFT)
+		txt(o+Vector2(86,y+28),"Выполнить 3 из 6 заданий" if spy else "Вычислить шпиона среди гостей",15,SOFT)
 	var hint := "Игра начнётся, когда оба будут готовы."
 	if duel.is_host and not duel.connected: hint = "Передай второму игроку свой IPv4."
 	if duel.error: hint = duel.error
@@ -552,7 +555,7 @@ func lobby() -> void:
 		draw_rect(wait_box,SEA)
 		draw_rect(wait_box,RULE,false,1)
 		draw_arc(wait_box.position+Vector2(29,27),8,clock*2,clock*2+4.3,24,GOLD,2,true)
-		txt(wait_box.position+Vector2(53,34),"Ждём снайпера…",18,SOFT)
+		txt(wait_box.position+Vector2(53,34),"Ждём игрока…",18,SOFT)
 
 func _draw() -> void:
 	if not game: return
@@ -624,7 +627,7 @@ func _draw() -> void:
 	var keys := "↑ ↓    Выбор     ·     Enter    ОК     ·     Esc    Назад"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.8.0",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.8.1",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)

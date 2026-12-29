@@ -100,7 +100,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.0 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.1 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -278,11 +278,11 @@ func end_screen() -> bool:
 func begin_round() -> void:
 	screen = "duel"
 	seed_value = randi_range(1,999999)
-	reset_world(duel.config.npc if duel.is_host else 0)
+	reset_world(duel.config.npc if duel.is_spy() else 0)
 	open_play()
-	if duel.is_host:
+	if duel.is_spy():
 		player.body.cough_mode = duel.config.cough
-		if duel.config.spectators: stream.host(people.size())
+		if duel.is_host and duel.config.spectators: stream.host(people.size())
 		if not stream.listener.is_listening():
 			stream.order = range(people.size())
 			stream.order.shuffle()
@@ -304,9 +304,9 @@ func tick_duel(dt:float) -> void:
 		front.show()
 		front.show_lobby()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if duel.phase=="playing":
+	if duel.phase=="playing" or (duel.phase=="result" and not duel.is_spy()):
 		if not in_match(): begin_round()
-		if duel.is_host:
+		if duel.is_spy():
 			var packet := stream.snapshot(self) if duel.snapshot_due() or run.finished else PackedByteArray()
 			duel.publish(packet,stream.order.find(0),run.final_left>=0,run.finished,run.final_left)
 		else:
@@ -317,7 +317,12 @@ func tick_duel(dt:float) -> void:
 				if not viewer.apply(self,packet):
 					home("Ошибка синхронизации матча")
 					return
-				if first: scope.start_view(self)
+				if first:
+					scope.start_view(self)
+					if duel.is_host and duel.config.spectators:
+						stream.host(people.size())
+				if stream.listener.is_listening():
+					stream.relay = packet
 				review.sample(self,packet.decode_u32(6)*.001)
 	if duel.phase=="result" and (not paused or hud.selection>=2):
 		pause_game(true)

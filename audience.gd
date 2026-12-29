@@ -12,6 +12,8 @@ const ROLES := ["guest","staff","vip","guard"]
 var listener := TCPServer.new()
 var clients: Array[StreamPeerTCP] = []
 var order: Array = []
+# When the lobby creator is the sniper, preserve the spy's public actor order.
+var relay := PackedByteArray()
 var delay := 0.0
 var link: StreamPeerTCP
 var buffer := PackedByteArray()
@@ -42,6 +44,7 @@ func host(count:int, bind_ip := "*", port := PORT) -> bool:
 	return true
 
 func stop_host() -> void:
+	relay = PackedByteArray()
 	listener.stop()
 	for c in clients: c.disconnect_from_host()
 	clients.clear()
@@ -90,7 +93,10 @@ func broadcast(game,dt:float) -> void:
 			c.set_no_delay(true)
 			clients.append(c)
 	if clients.is_empty(): return
-	var bytes := snapshot(game)
+	var bytes := snapshot(game) if relay.is_empty() else relay
+	if not relay.is_empty() and game.duel.phase=="result" and (relay[5]&2)==0:
+		bytes = relay.duplicate()
+		bytes[5] |= 2
 	for i in range(clients.size()-1,-1,-1):
 		var c := clients[i]
 		c.poll()

@@ -109,12 +109,26 @@ func test() -> void:
 	sniper.front.activate(0)
 	await tick(12)
 	expect(spy.duel.round_id==2 and spy.stream.listener.is_listening(),"second round allows spectators")
-	spy.run.final_left = .45
+	# Names reflect the first round. Now the original host watches the guest.
+	expect(spy.viewer!=null and spy.player==null and sniper.player!=null,"swapped player scenes")
+	if not sniper.player: quit(1); return
+	expect(spy.duel.spy_index==-1 and not sniper.stream.listener.is_listening(),"host sees public snapshots only")
+	var audience = preload("res://audience.gd").new()
+	audience.join("127.0.0.1")
+	var packet := PackedByteArray()
+	for i in 20:
+		await tick(1)
+		packet = audience.poll(.03)
+		if not packet.is_empty(): break
+	expect(packet==sniper.stream.snapshot(sniper),"spectator receives guest public frame via host")
+	audience.close()
+	sniper.run.final_left = .45
 	await tick()
-	expect(sniper.duel.final_phase,"last seconds shown")
-	spy.advance(.5,Vector2.ZERO,false)
+	expect(spy.duel.final_phase,"last seconds shown")
+	sniper.advance(.5,Vector2.ZERO,false)
 	await tick()
 	expect(sniper.duel.winner=="spy" and spy.end_screen(),"cover win")
+	expect(spy.duel.wins==[0,2] and sniper.duel.wins==spy.duel.wins,"series synchronized")
 	spy.hud.activate(1)
 	await tick()
 	expect(spy.front.page=="home" and sniper.end_screen() and sniper.duel.winner=="spy","retain result when peer leaves")

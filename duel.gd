@@ -1,12 +1,12 @@
 extends RefCounted
 
-# A single host arbitrates configuration, time and accusations. Only public
+# The host runs the lobby. The current spy runs the simulation and clock. Only public
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://audience.gd")
 const PORT := 28732
-const MAGIC := 0x33445342 # BSD3
+const MAGIC := 0x34445342 # BSD4
 const HEADER := 7
-const STATE_BYTES := 27
+const STATE_BYTES := 64
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 16384
 const TIMEOUT := 8.0
@@ -50,7 +50,23 @@ var _out := PackedByteArray()
 var _latest := PackedByteArray()
 var _outcome := 0
 
+# Series slots follow the connection, independent of the current role.
+var host_spy := true
+var wins := [0,0]
+var shots := [0,0]
+var hits := [0,0]
+var best_ms := [0,0]
+var elapsed := 0.0
+
+func is_spy() -> bool:
+	return is_host==host_spy
+
+func _reset_series() -> void:
+	host_spy = true
+	for pair in [wins,shots,hits,best_ms]: pair.fill(0)
+
 func _clear_match() -> void:
+	elapsed = 0.0
 	host_back = false
 	guest_back = false
 	host_ready = false
@@ -88,6 +104,7 @@ func close() -> void:
 	config = DEFAULTS.duplicate()
 	revision = 1
 	round_id = 0
+	_reset_series()
 
 func _fail(message:String) -> void:
 	_drop()
@@ -95,6 +112,7 @@ func _fail(message:String) -> void:
 	host_ready = false
 	guest_ready = false
 	if is_host and phase=="lobby" and listener.is_listening():
+		_reset_series()
 		revision += 1
 		return
 	listener.stop()
@@ -175,7 +193,7 @@ func accuse(index:int) -> void:
 	if phase=="practice" and index>=0 and index<=config.npc:
 		_judge(index)
 		return
-	if is_host or phase!="playing" or index<0 or index>config.npc: return
+	if is_spy() or phase!="playing" or index<0 or index>config.npc: return
 	# Include the expected remaining attempts to avoid duplicate clicks.
 	_command(ACCUSE,index,attempts_left)
 
@@ -193,6 +211,16 @@ func _judge(index:int) -> void:
 	_state()
 
 func _finish(code:int,snapshot := PackedByteArray()) -> void:
+	if phase not in ["playing","practice"]: return
+	if phase=="playing":
+		var sniper := int(host_spy)
+		wins[sniper if code<=2 else 1-sniper] += 1
+		shots[sniper] += config.attempts-attempts_left
+		if code==1:
+			shots[sniper] += 1
+			var ms := roundi(elapsed*1000)
+			if hits[sniper]==0 or ms<best_ms[sniper]: best_ms[sniper] = ms
+			hits[sniper] += 1
 	phase = "result"
 	_outcome = code
 	winner = "sniper" if code<=2 else "spy"
@@ -204,10 +232,11 @@ func wants_lobby(local:bool) -> bool:
 
 func vote_lobby() -> void:
 	if phase!="playing" or not connected: return
-	if not is_host:
-		_command(RETURN_VOTE,int(not guest_back))
+	if not is_spy():
+		_command(RETURN_VOTE,int(not wants_lobby(true)))
 		return
-	host_back = not host_back
+	if is_host: host_back = not host_back
+	else: guest_back = not guest_back
 	_check_votes()
 
 func _check_votes() -> void:
@@ -216,12 +245,13 @@ func _check_votes() -> void:
 
 func rematch() -> void:
 	if phase!="result" or not connected: return
-	if not is_host:
+	if not is_spy():
 		_command(REMATCH)
 		return
 	_back_to_lobby()
 
 func _back_to_lobby() -> void:
+	if phase=="result": host_spy = not host_spy
 	_clear_match()
 	revision += 1
 	phase = "lobby"
@@ -231,7 +261,7 @@ func snapshot_due() -> bool:
 	return _frame_delay<=0
 
 func publish(snapshot:PackedByteArray,index:int,final:bool,spy_finished:bool,final_seconds:float=-1) -> void:
-	if not is_host or phase!="playing": return
+	if not is_spy() or phase!="playing": return
 	if index<0 or index>config.npc or (spy_index>=0 and spy_index!=index):
 		_fail("Изменился состав участников матча")
 		return
@@ -277,6 +307,11 @@ func _state(snapshot := PackedByteArray()) -> void:
 	data[18] = spy_index+1 if phase=="result" else 0
 	data.encode_u32(19,roundi(time_left*1000))
 	data.encode_u32(23,roundi(maxf(0,final_left)*1000))
+	data[27] = int(host_spy)
+	var stats := [wins,shots,hits,best_ms]
+	for i in stats.size():
+		for player in 2: data.encode_u32(28+i*8+player*4,stats[i][player])
+	data.encode_u32(60,roundi(elapsed*1000))
 	data.append_array(snapshot)
 	_send(STATE,data)
 
@@ -284,6 +319,21 @@ func _apply(data:PackedByteArray) -> bool:
 	if data.size()<STATE_BYTES or data[13]>=PHASES.size() or data[17]>=OUTCOMES.size(): return false
 	for i in KEYS.size():
 		if data[8+i]<LOW[i] or data[8+i]>HIGH[i]: return false
+	var incoming:String = PHASES[data[13]]
+	if data[27]>1 or (data[18]!=0)!=(incoming=="result") or (data[17]!=0)!=(incoming=="result"): return false
+	if phase=="connecting":
+		if incoming!="lobby": return false
+	else:
+		var swap := phase=="result" and incoming=="lobby"
+		if bool(data[27])!=(host_spy!=swap): return false
+		if phase=="result" and not swap: return false
+		if phase=="lobby" and incoming=="result": return false
+		var starting := phase=="lobby" and incoming=="playing"
+		if data.decode_u32(4)!=round_id+int(starting): return false
+		if phase!="lobby":
+			if data.decode_u32(0)!=revision+int(incoming=="lobby"): return false
+			for i in KEYS.size():
+				if data[8+i]!=config[KEYS[i]]: return false
 	var count := data[8]+1
 	if data[16]>count or data[18]>count or data[15]>data[10]: return false
 	if data.size()>STATE_BYTES:
@@ -292,6 +342,11 @@ func _apply(data:PackedByteArray) -> bool:
 		for off in range(STATE_BYTES+Audience.HEADER,data.size(),Audience.ROW):
 			if data[off+9]>=Audience.ACTS.size() or data[off+10]>=Audience.ROLES.size(): return false
 		_latest = data.slice(STATE_BYTES)
+	host_spy = bool(data[27])
+	var stats := [wins,shots,hits,best_ms]
+	for i in stats.size():
+		for player in 2: stats[i][player] = data.decode_u32(28+i*8+player*4)
+	elapsed = data.decode_u32(60)*.001
 	revision = data.decode_u32(0)
 	round_id = data.decode_u32(4)
 	for i in KEYS.size(): config[KEYS[i]] = data[8+i]
@@ -315,15 +370,22 @@ func _apply(data:PackedByteArray) -> bool:
 
 func _receive(kind:int,data:PackedByteArray) -> bool:
 	if kind==HEARTBEAT: return connected and data.is_empty()
-	if not is_host: return kind==STATE and _apply(data)
+	if kind==STATE:
+		if phase in ["playing","result"]:
+			if is_spy(): return false
+		elif is_host: return false
+		return _apply(data)
 	if not connected:
-		if kind!=HELLO or not data.is_empty(): return false
+		if not is_host or kind!=HELLO or not data.is_empty(): return false
 		connected = true
 		error = ""
 		_state()
 		return true
 	if kind<RULE or kind>RETURN_VOTE or data.size()!=10: return false
 	if data.decode_u32(0)!=revision or data.decode_u32(4)!=round_id: return true
+	if kind in [RULE,READY]:
+		if not is_host or phase!="lobby": return true
+	elif not is_spy(): return true
 	match kind:
 		RULE:
 			if data[8]<KEYS.size(): set_rule(KEYS[data[8]],data[9])
@@ -336,7 +398,8 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 		REMATCH: rematch()
 		RETURN_VOTE:
 			if phase=="playing" and data[8]<=1:
-				guest_back = data[8]==1
+				if is_host: guest_back = data[8]==1
+				else: host_back = data[8]==1
 				_check_votes()
 	return true
 
@@ -397,7 +460,8 @@ func tick(dt:float) -> void:
 		_fail("Несовместимая версия игры или ошибка связи")
 		return
 	if not _peer: return
-	if is_host and phase=="playing" and spy_index>=0:
+	if is_spy() and phase=="playing" and spy_index>=0:
+		elapsed += dt
 		_frame_delay -= dt
 		if final_phase: final_left = maxf(0,final_left-dt)
 		else:
