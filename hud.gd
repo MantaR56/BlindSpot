@@ -236,7 +236,7 @@ func _draw() -> void:
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
 	line_at(236,53,"Цели    %d / %d" % [t.done.count(true),t.REQUIRED],MINT,16)
 	line_at(43,84,sim.player.room,LIGHT,18)
-	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.2",MUTED,13)
+	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.3",MUTED,13)
 	draw_line(Vector2(43,99),Vector2(342,99),Color("ffffff33"))
 	for i in t.JOBS.size():
 		var y:int = 123+i*28

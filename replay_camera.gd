@@ -6,7 +6,7 @@ var saved := []
 var joints := {}
 var camera_pose:Transform3D
 var fov:float
-var ring:bool
+var saved_traces:int
 var follow := true
 var pitch := -.29
 var yaw := 0.0
@@ -18,7 +18,7 @@ var dot := Vector3.INF
 func enter(game,review) -> void:
 	camera_pose = game.camera.transform
 	fov = game.camera.fov
-	ring = game.house.exhibit.rotation.z<0
+	saved_traces = game.house.trace_mask
 	game.camera.fov = 63
 	game.house.facade(game.camera,false)
 	for a in game.people:
@@ -38,7 +38,7 @@ func leave(game) -> void:
 	game.camera.transform = camera_pose
 	game.camera.fov = fov
 	game.house.facade(game.camera,game.scope!=null)
-	game.set_ring(ring)
+	game.house.apply_traces(saved_traces)
 	for i in saved.size():
 		var a = game.people[i]
 		var b = a.body
@@ -71,7 +71,7 @@ func apply_frame(game,r) -> void:
 	var q:PackedByteArray = r.poses[j]
 	dot = r.aims[i]
 	if dot.is_finite() and r.aims[j].is_finite(): dot = dot.lerp(r.aims[j],w)
-	game.set_ring((p[5]&4)!=0)
+	game.house.apply_traces(p[10])
 	var jump:bool = r.cursor<previous or r.cursor-previous>.2
 	for k in game.people.size():
 		var a = game.people[k]

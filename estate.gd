@@ -16,6 +16,22 @@ const SURFACES := {
 	"stone":[3,"dbc5a3"], "mahogany":[4,"642e21"], "water":[5,"0c7379"], "stream":[6,"49b8b9"]
 }
 var exhibit: MeshInstance3D
+# Signed station number (one-based). Negative batches are the untouched props.
+var trace_group := 0
+var trace_groups := {}
+var trace_mask := 0
+
+func apply_traces(mask:int) -> void:
+	if trace_mask==mask: return
+	trace_mask = mask
+	var swapped := bool(mask&1)
+	exhibit.rotation.z = -1.08 if swapped else 1.08
+	exhibit.material_override.albedo_color = Color("c5dcf2" if swapped else "ffc35e")
+	exhibit.material_override.emission = Color("233c56" if swapped else "452006")
+	for group in trace_groups:
+		var changed := bool(mask & (1 << (absi(group)-1)))
+		for node in trace_groups[group]: node.visible = changed==(group>0)
+
 var tables := [Vector2(0,-3),Vector2(-10,-5.5),Vector2(10,5.5)]
 var targets := tables + [Vector2(0,16.75),Vector2(9.5,16.3),Vector2(-9.5,14.32)]
 var circles: Array[Vector2] = []
@@ -76,7 +92,7 @@ func box(at: Vector3, size: Vector3, dye: String, rot := 0.0) -> void:
 	instance(at,size,dye,Basis(Vector3.UP,rot))
 
 func instance(at:Vector3,size:Vector3,dye:String,basis:Basis,shape:="box") -> void:
-	var key := dye+"|"+shape+"|"+str(building_side)
+	var key := dye+"|"+shape+"|"+str(building_side)+"|"+str(trace_group)
 	if not batches.has(key):
 		batches[key] = []
 		batch_shapes[key] = shape
@@ -166,6 +182,11 @@ func bake() -> void:
 		if not materials.has(dye): materials[dye] = finish_material(dye)
 		draw.material_override = materials[dye]
 		draw.layers = int(key.get_slice("|",2))
+		var group := int(key.get_slice("|",3))
+		if group:
+			if not trace_groups.has(group): trace_groups[group] = []
+			trace_groups[group].append(draw)
+			draw.visible = group<0
 		draw.multimesh = m
 		draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(draw)
@@ -316,6 +337,7 @@ func setup() -> void:
 	exhibit.material_override = gold
 	add_child(exhibit)
 	for i in 7:
+		trace_group = -2 if i in [2,3,4] else 0
 		var bottle := Vector3(-11+i*.32,1.175,-5.5)
 		var hue:String = ["115553","971f3d","222839","a7572f"][i%4]
 		var height := .263+.034*(i%3)
@@ -325,7 +347,20 @@ func setup() -> void:
 		instance(bottle+Vector3.UP*(height+.04),Vector3(.155,.08,.155),hue,Basis(Vector3.RIGHT,PI),"vase")
 		DECOR.drum(self,bottle+Vector3.UP*(height+.13),.06,.124,hue)
 		DECOR.drum(self,bottle+Vector3.UP*(height+.193),.077,.046,BRASS)
-		box(Vector3(9.6,1.19+i*.04,5.5),Vector3(.7,.04,.5),CREAM if i%2 else WALNUT,.075*i)
+	# A single folder stays under the bundle taken by the spy.
+	trace_group = 0
+	box(Vector3(9.67,1.194,5.51),Vector3(.79,.055,.59),WALNUT,-.065)
+	box(Vector3(9.67,1.226,5.51),Vector3(.704,.01,.518),CREAM,-.065)
+	trace_group = 3
+	DECOR.drum(self,Vector3(9.67,1.244,5.51),.21,.021,"ac1630")
+	DECOR.drum(self,Vector3(9.67,1.257,5.51),.093,.008,BRASS)
+	trace_group = -3
+	for i in 9:
+		var angle := sin(i*1.7)*.105
+		var pos := Vector3(9.67,1.26+i*.064,5.51)
+		box(pos,Vector3(.767,.057,.562),CREAM,angle)
+		box(pos+Vector3.UP*.03,Vector3(.796,.009,.586),WALNUT if i%3 else "ac3043",angle)
+	trace_group = 0
 	for p in [Vector2(-3,4),Vector2(3,4),Vector2(-3,-3),Vector2(3,-3),Vector2(-3,0),Vector2(3,0),Vector2(-10,4),Vector2(-9,-1),Vector2(10,1)]:
 		salon(p.x,p.y)
 	for z in [-5,0,5]:

@@ -24,7 +24,18 @@ static func setup(h) -> void:
 	# Brass sockets around the three small table lights.
 	for i in 3:
 		lathe(h,table+Vector3(.19*i-.17,0,.05*(i%2)),[[.018,.113,.02,GOLD],[.036,.094,.018,WOOD]])
+	h.trace_group = -6
 	envelope(h,Vector3(-9.49,.742,14.04),-.22)
+	# The sealed note is propped upright in the brass holder between the seats.
+	h.trace_group = 6
+	var letter := Vector3(-9.5,1.045,14.32)
+	h.box(letter-UP*.206,Vector3(.65,.087,.19),GOLD)
+	h.box(letter,Vector3(.63,.39,.042),"fff3d4")
+	for face in [-1,1]:
+		var front := letter+Vector3(0,0,.026*face)
+		for side in [-1,1]: rod(h,front+Vector3(side*.31,.19,0),front-UP*.044,.014,DARK)
+		bead(h,front-UP*.038,Vector3(.151,.151,.049),"bc1432")
+	h.trace_group = 0
 	h.building_side = h.SOUTH
 	clock(h)
 	h.building_side = 1
@@ -127,6 +138,19 @@ static func observatory(h) -> void:
 	for s in [-1,1]:
 		bead(h,center+SIDE*s*.149,Vector3(.036,.105,.105))
 		rod(h,p+UP*.36,center+SIDE*s*.118,.04)
+	# Semaphore on the ledge, independent of the facade cutaway.
+	var base := Vector3(.23,1.205,16.58)
+	lathe(h,base,[[.045,.24,.09,GOLD],[.55,.038,1.04,GOLD],[1.09,.09,.08,GOLD]])
+	for raised in [false,true]:
+		h.trace_group = 4 if raised else -4
+		var flag := base+UP*(.8 if raised else .22)
+		# Folded ivory pennant below, extended scarlet signal above.
+		var width := .84 if raised else .21
+		var cloth := flag+SIDE*(width*.5)
+		h.box(cloth,Vector3(width,.405,.045),"ee2236" if raised else PAPER)
+		h.box(cloth,Vector3(.075,.405,.049),GOLD)
+		h.box(cloth,Vector3(width,.059,.052),GOLD)
+	h.trace_group = 0
 	# Nautical charts on the window ledge, held in place by two scrolls.
 	var chart := Vector3(.614,1.206,16.568)
 	h.box(chart,Vector3(.434,.009,.268),PAPER)
@@ -166,12 +190,26 @@ static func music(h) -> void:
 		rod(h,p+Vector3(x,.398,0),p+Vector3(x,-.602+x*x*.71,0),.014,"cove")
 		bead(h,p+Vector3(x,.448,0),Vector3(.041,.062,.041))
 	h.building_side = 1
+	# After deciphering, the closed folio stands on top of the piano.
+	h.trace_group = 5
+	var cover := Vector3(9.5,2.14,16.43)
+	h.box(cover,Vector3(.69,.64,.14),PAPER)
+	for face in [-1,1]:
+		var side := cover+Vector3(0,0,face*.08)
+		h.box(side,Vector3(.74,.67,.035),"a11434")
+		h.box(side,Vector3(.672,.598,.039),GOLD)
+		h.box(side,Vector3(.641,.567,.043),RUBY)
+		h.instance(side,Vector3(.212,.212,.048),GOLD,Basis(Vector3.BACK,PI/4))
+	h.box(cover-SIDE*.355,Vector3(.067,.67,.206),DARK)
+	h.trace_group = -5
 	# Three wax seals and engraved vertical bars are clues, not playable notes.
 	for i in 3:
 		var q := Vector3(9.15+.215*i,1.288-.047*i,16.056)
 		lathe(h,q,[[0,.049,.015,RED],[.011,.023,.011,GOLD]],Basis(SIDE,-PI*.5))
 		for j in range(i+1):
 			h.box(q+Vector3(.039+j*.016,0,0),Vector3(.008,.045,.009),RUBY)
+
+	h.trace_group = 0
 
 static func library(h) -> void:
 	var p := Vector3(10.965,1.175,5.49)
@@ -197,11 +235,25 @@ static func library(h) -> void:
 	h.box(Vector3(8.991,1.191,5.36),Vector3(.84,.032,.625),DARK,-.1)
 	h.box(Vector3(8.991,1.21,5.36),Vector3(.775,.011,.578),RUBY,-.1)
 	envelope(h,Vector3(8.961,1.216,5.417),-.256)
+	h.trace_group = -3
 	for j in 3:
-		h.box(Vector3(9.603+.025*j,1.452+j*.015,5.51),Vector3(.564,.014,.388),RED if j==2 else PAPER,-.145+j*.07)
-	h.box(Vector3(9.6,1.49,5.51),Vector3(.087,.009,.395),GOLD)
+		h.box(Vector3(9.603+.025*j,1.818+j*.015,5.51),Vector3(.564,.014,.388),RED if j==2 else PAPER,-.145+j*.07)
+	h.box(Vector3(9.6,1.858,5.51),Vector3(.087,.009,.395),GOLD)
+
+	h.trace_group = 0
 
 static func bar(h) -> void:
+	# A silver ice bucket conceals the transmitter in the gap between bottles.
+	h.trace_group = 2
+	var bucket := Vector3(-10.04,1.175,-5.5)
+	lathe(h,bucket,[[.028,.476,.056,GOLD],[.29,.663,.49,"b0d5df","vase"],[.532,.688,.053,GOLD],[.56,.62,.028,NIGHT]])
+	for s in [-1,1]:
+		bead(h,bucket+SIDE*.336*s+UP*.41,Vector3(.104,.104,.104),GOLD)
+		bead(h,bucket+Vector3(0,.388,.303*s),Vector3(.096,.096,.06),"ff1e30")
+	for j in 6:
+		var angle := j*TAU/6.
+		h.box(bucket+Vector3(.18*cos(angle),.588,.18*sin(angle)),Vector3(.134,.086,.123),"ice",angle)
+	h.trace_group = 0
 	var p := Vector3(-8.953,1.175,-5.431)
 	lathe(h,p,[[.019,.653,.037,GOLD],[.038,.612,.018,NIGHT]])
 	lathe(h,p+SIDE*.092,[[.161,.161,.233,GOLD,"vase"],[.282,.168,.02,NIGHT],[.314,.139,.057,GOLD],[.369,.096,.065,GOLD],[.405,.101,.015,NIGHT]])

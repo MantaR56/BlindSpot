@@ -117,9 +117,11 @@ static func music(h) -> void:
 	for s in [-1,1]:
 		h.box(Vector3(9.5+s*1.18,.516,15.938),Vector3(.151,.995,.32),BLACK)
 		h.box(Vector3(9.5+s*1.18,.15,15.938),Vector3(.178,.061,.356),h.BRASS)
+		h.trace_group = -5
 		h.box(Vector3(9.5+s*.22,1.223,16.1),Vector3(.431,.341,.036),h.CREAM)
 		for j in 6:
 			h.box(Vector3(9.5+s*.22,1.32-j*.045,16.072),Vector3(.32,.009,.012),BLACK)
+		h.trace_group = 0
 		for sz in [-1,1]:
 			h.box(Vector3(9.5+s*.497,.21,15.21+.171*sz),Vector3(.081,.42,.081),BLACK)
 	h.spot(Vector2(9.5,14.4),Vector2(9.5,16.3),"score")
@@ -144,8 +146,10 @@ static func lounge(h) -> void:
 	h.solid(table+Vector3.UP*.365,Vector3(1.24,.73,1.24))
 	for row in [[.08,.82,.09,h.BRASS],[.36,.181,.67,h.BRASS],[.65,1.21,.055,h.BRASS],[.68,1.25,.1,"stone"]]:
 		drum(h,table+Vector3.UP*row[0],row[1],row[2],row[3])
+	h.trace_group = -6
 	for j in 3:
 		drum(h,table+Vector3(.19*j-.17,.812,.05*(j%2)),.119,.174,h.GLOW,"vase")
+	h.trace_group = 0
 	h.salon(-9.5,11.26)
 
 static func cabinet(h,x:float,z:float,bottles:bool) -> void:

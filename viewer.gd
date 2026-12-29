@@ -14,7 +14,7 @@ var hide_ui := false
 
 func apply(game, data:PackedByteArray) -> bool:
 	var cough_mode := (data[5]>>3)&3
-	if cough_mode>2: return false
+	if cough_mode>2 or data[10]>63: return false
 	var first := markers.is_empty()
 	if first:
 		for a in game.people:
@@ -31,7 +31,7 @@ func apply(game, data:PackedByteArray) -> bool:
 	elif markers.size()!=data[4]: return false
 	frozen = (data[5]&1)!=0
 	finished = (data[5]&2)!=0
-	game.set_ring((data[5]&4)!=0)
+	game.house.apply_traces(data[10])
 	elapsed = data.decode_u32(6)/1000
 	age = 0.0
 	for i in data[4]:

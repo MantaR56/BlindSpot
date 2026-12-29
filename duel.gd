@@ -4,7 +4,7 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://audience.gd")
 const PORT := 28732
-const MAGIC := 0x35445342 # BSD5
+const MAGIC := 0x36445342 # BSD6
 const HEADER := 7
 const STATE_BYTES := 64
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
@@ -389,7 +389,7 @@ func _apply(data:PackedByteArray) -> bool:
 	if data[16]>count or data[18]>count or data[15]>data[10]: return false
 	if data.size()>STATE_BYTES:
 		if data.size()!=STATE_BYTES+Audience.HEADER+count*Audience.ROW: return false
-		if data.decode_u32(STATE_BYTES)!=Audience.MAGIC or data[STATE_BYTES+4]!=count: return false
+		if data.decode_u32(STATE_BYTES)!=Audience.MAGIC or data[STATE_BYTES+4]!=count or data[STATE_BYTES+10]>63: return false
 		for off in range(STATE_BYTES+Audience.HEADER,data.size(),Audience.ROW):
 			if data[off+9]>=Audience.ACTS.size() or data[off+10]>=Audience.ROLES.size(): return false
 		_latest = data.slice(STATE_BYTES)

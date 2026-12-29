@@ -100,7 +100,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.2 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.3 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -139,7 +139,7 @@ func reset_world(count:int,as_sniper:=false) -> void:
 	viewer = null
 	scope = null
 	run = Training.new()
-	set_ring(false)
+	house.apply_traces(0)
 	station = -1
 	social = -1
 	pilot = 0.0
@@ -615,10 +615,6 @@ func _physics_process(delta:float) -> void:
 		return
 	advance(delta,movement().rotated(-yaw),Input.is_physical_key_pressed(KEY_E))
 
-func set_ring(swapped:bool) -> void:
-	house.exhibit.rotation.z = -1.08 if swapped else 1.08
-	house.exhibit.material_override.albedo_color = Color("c5dcf2" if swapped else "ffc35e")
-
 func advance(delta:float,dir:Vector2,held:bool) -> void:
 	if viewer or (scope and not practice) or (paused and not in_match()) or run.finished: return
 	if pilot>0:
@@ -649,8 +645,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 	if run.update(delta,station,held,permitted):
 		review.note(0,Training.JOBS[station])
 		if not practice: audio.play("mark",1.22)
-		if station==0:
-			set_ring(true)
+		house.apply_traces(house.trace_mask | (1 << station))
 	party.prepare(self,delta)
 	if run.finished and not in_match(): pause_game(true)
 	for a in people:
