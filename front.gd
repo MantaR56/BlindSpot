@@ -18,6 +18,7 @@ var game
 const ORDER := [0,1,2,3,6,4,5]
 var salon := preload("res://salon.gd").new()
 var page := "home"
+var capture := -1
 var selection := 0
 var address := LineEdit.new()
 var notice := ""
@@ -70,6 +71,7 @@ func show_lobby() -> void:
 
 func _switch(next:String, focus:int=0) -> void:
 	if page=="salon": salon.close(game)
+	capture = -1
 	page = next
 	selection = focus
 	notice = ""
@@ -106,7 +108,8 @@ func count() -> int:
 		"home": return ORDER.size()
 		"training": return 3
 		"salon": return 5
-		"settings": return 6
+		"settings": return 7
+		"controls": return 12
 		"lobby":
 			if game.duel.phase=="connecting": return 1
 			if game.duel.is_host and not game.addresses.is_empty(): return 8
@@ -123,7 +126,8 @@ func rect(i:int) -> Rect2:
 			if i==2: return Rect2(o+Vector2(0,552),Vector2(414,50))
 			return Rect2(o+Vector2(0,255+133*i),Vector2(414,119))
 		"salon": return Rect2(o+Vector2(0,241+65*i+(25 if i==4 else 0)),Vector2(406,54))
-		"settings": return Rect2(o+Vector2(0,230+58*i+(18 if i==5 else 0)),Vector2(440,52))
+		"settings": return Rect2(o+Vector2(0,218+54*i),Vector2(440,49))
+		"controls": return Rect2(o+Vector2(0,175+36*i),Vector2(440,33))
 		"join","watch": return Rect2(o+Vector2(0,407+59*i),Vector2(394,50))
 		"exit": return Rect2(o+Vector2(0,331+61*i),Vector2(394,52))
 		"lobby":
@@ -179,8 +183,17 @@ func activate(index:int, step:int=1) -> void:
 				2: salon.zoom(step)
 				3: salon.spin += step*PI/6
 				4: back()
+		"controls":
+			notice = ""
+			if index==11: back()
+			elif index==10: game.controls.assign(-1,0)
+			else: capture = index
+			queue_redraw()
 		"settings":
 			if index==5:
+				_switch("controls")
+				return
+			if index==6:
 				_switch("home",4)
 				return
 			var key:String = PREFS[index]
@@ -227,10 +240,28 @@ func back() -> void:
 		"salon": _switch("home",6)
 		"exit": _switch("home",5)
 		"settings": _switch("home",4)
+		"controls": _switch("settings",5)
 		"join","watch": activate(1)
 		"lobby": game.home()
 
 func _input(e:InputEvent) -> void:
+	if capture>=0 and is_visible_in_tree() and (e is InputEventKey or e is InputEventMouseButton) and e.pressed:
+		get_viewport().set_input_as_handled()
+		if e is InputEventKey and e.echo: return
+		var code:int = game.controls.code(e)
+		if code==KEY_ESCAPE or (e is InputEventKey and e.keycode==KEY_ESCAPE):
+			notice = ""
+		elif game.controls.valid(code):
+			var other:int = game.controls.keys.find(code)
+			game.controls.assign(capture,code)
+			notice = "Назначения поменялись местами" if other>=0 and other!=capture else ""
+		else:
+			notice = "Клавиша недоступна. Выбери другую."
+			queue_redraw()
+			return
+		capture = -1
+		queue_redraw()
+		return
 	if not game or not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed: return
 	if page=="salon" and e.keycode in [KEY_SPACE,KEY_LEFT,KEY_RIGHT]:
 		get_viewport().set_input_as_handled()
@@ -265,6 +296,7 @@ func _input(e:InputEvent) -> void:
 	queue_redraw()
 
 func _gui_input(e:InputEvent) -> void:
+	if capture>=0: return
 	if not game or not is_visible_in_tree(): return
 	if not (e is InputEventMouseMotion or e is InputEventMouseButton): return
 	if page=="salon":
@@ -555,12 +587,25 @@ func _draw() -> void:
 		role_card(1,"Снайпер","Вычисли шпиона среди гостей.","За него играет бот.")
 		line(o+Vector2(0,529),o+Vector2(414,529),RULE)
 		button(2,"В главное меню")
+	elif page=="controls":
+		txt(o+Vector2(0,159),"Управление снайпером",28)
+		for i in 10:
+			var box := rect(i)
+			var active := i==selection
+			draw_rect(box,GOLD if active else Color("122e3bee"))
+			txt(box.position+Vector2(14,22),game.controls.LABELS[i],15,INK if active else IVORY)
+			var key:String = "Нажми клавишу…" if i==capture else game.controls.label(i)
+			txt(box.position+Vector2(245,22),key,15,INK if active else MINT,175,HORIZONTAL_ALIGNMENT_RIGHT)
+		button(10,"Восстановить по умолчанию")
+		button(11,"Назад")
+		if not notice: txt(o+Vector2(0,631),"Esc   Отмена" if capture>=0 else "Выбери действие и нажми клавишу или кнопку мыши.",14,SOFT)
 	elif page=="settings":
 		txt(o+Vector2(0,192),"Настройки",42)
 		for i in PREFS.size():
 			var key:String = PREFS[i]
 			option(i,key,int(game.settings[key]))
-		button(5,"Назад")
+		button(5,"Управление снайпером")
+		button(6,"Назад")
 		txt(o+Vector2(0,630),"Число NPC для тренировки и нового лобби.",15,SOFT)
 	elif page=="exit":
 		txt(o+Vector2(0,192),"Выйти из игры?",41)
