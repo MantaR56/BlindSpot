@@ -17,6 +17,7 @@ var optics := false
 var magnification := 1.0
 var outlines := Outlines.new()
 var aim := -1
+var journal := preload("res://observations.gd").new()
 var marks := {}
 var cleared := {}
 var suspects := preload("res://suspects.gd").new()
@@ -84,7 +85,7 @@ func move(game,along:float,rise:float) -> void:
 
 func update(game,dt:float) -> void:
 	var plan := Input.is_physical_key_pressed(KEY_TAB)
-	if not game.paused and not plan:
+	if not game.paused and not plan and not journal.opened:
 		var keys = game.controls
 		var dx := int(keys.down(1))-int(keys.down(0))
 		var zoom := int(keys.down(2))-int(keys.down(3))
@@ -101,6 +102,7 @@ func update(game,dt:float) -> void:
 		tick(game,dt,keys.down(7))
 	else:
 		velocity = 0.0
+		journal.observe(game,-1,0)
 		cancel()
 		aim = -1
 	outlines.sync(game,marks,aim)
@@ -126,7 +128,10 @@ func handle(game,e:InputEvent) -> void:
 			remove_here.erase(aim)
 			if set_here.has(aim): set_here.erase(aim)
 			else: set_here[aim] = true
+			var label := "Под наблюдением" if highlight else "Вне подозрений"
+			journal.record(game,aim,label if set_here.has(aim) else "Метка снята")
 		8:
+			if marks or cleared: journal.record(game,-1,"Сброс всех меток")
 			marks.clear()
 			cleared.clear()
 		9: recenter(game)
@@ -164,6 +169,7 @@ func tick(game,dt:float,hold:bool) -> void:
 	tries = game.duel.attempts_left
 	notice = maxf(0.0,notice-dt)
 	aim = pick(game)
+	journal.observe(game,aim,dt)
 	if not hold:
 		cancel()
 		released = true
@@ -177,6 +183,7 @@ func tick(game,dt:float,hold:bool) -> void:
 	elapsed += dt
 	if elapsed>=HOLD:
 		game.audio.play("release",.67)
+		journal.record(game,accusing,"Обвинение")
 		game.duel.accuse(accusing)
 		cancel()
 
@@ -241,9 +248,12 @@ func draw(hud,game) -> void:
 		hud.draw_rect(Rect2(c.x-200,102,400,40),INK)
 		hud.center(128,"Ошибка. Это был гость.",CORAL,16)
 	suspects.draw(hud,game)
+	if journal.opened:
+		journal.draw(hud,self)
+		return
 	if elapsed>0:
 		hud.prompts([[keys.label(7),"Удерживай для обвинения"]],0,CORAL,elapsed/HOLD)
 	elif aim>=0:
 		hud.prompts([[keys.label(5),"Снять метку" if marks.has(aim) else "Отметить"],[keys.label(6),"Вернуть" if cleared.has(aim) else "Вне подозрений"],[keys.label(7),"Обвинить"]])
 	else:
-		hud.prompts([[keys.pair(0),"Фасад"],[keys.pair(2),"Зум"],["Tab","План"]])
+		hud.prompts([[keys.pair(0),"Фасад"],[keys.pair(2),"Зум"],["Tab","План"],["F2","Журнал"]])

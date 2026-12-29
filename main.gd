@@ -100,7 +100,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.3 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.4 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -425,6 +425,10 @@ func _input(e:InputEvent) -> void:
 	if front.visible: return
 	if review.active:
 		review.input(self,e)
+		get_viewport().set_input_as_handled()
+		return
+	if scope and not paused and not end_screen() and scope.journal.handle(scope,e):
+		hud.queue_redraw()
 		get_viewport().set_input_as_handled()
 		return
 	if end_screen() and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_TAB:

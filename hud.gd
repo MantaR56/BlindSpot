@@ -224,7 +224,7 @@ func _draw() -> void:
 		line_at(size.x-246,152,results if results else "F3   Скрыть       F4   Замер 20 с",MUTED,13)
 	if sim.scope:
 		sim.scope.draw(self,sim)
-		if Input.is_physical_key_pressed(KEY_TAB): plan()
+		if not sim.scope.journal.opened and Input.is_physical_key_pressed(KEY_TAB): plan()
 		return
 	if sim.viewer:
 		spectator()
@@ -236,7 +236,7 @@ func _draw() -> void:
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
 	line_at(236,53,"Цели    %d / %d" % [t.done.count(true),t.REQUIRED],MINT,16)
 	line_at(43,84,sim.player.room,LIGHT,18)
-	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.3",MUTED,13)
+	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.4",MUTED,13)
 	draw_line(Vector2(43,99),Vector2(342,99),Color("ffffff33"))
 	for i in t.JOBS.size():
 		var y:int = 123+i*28
