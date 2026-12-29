@@ -20,6 +20,9 @@ var glass: Node3D
 var cough_time := 0.0
 var coughing := false
 var sound: AudioStreamPlayer3D
+enum Cough { AUTO, MALE, FEMALE }
+var cough_mode := Cough.AUTO
+var female := false
 var clock := 0.0
 var interval := 3.2
 var spread := .095
@@ -34,6 +37,7 @@ func setup(variant: int, role: String) -> void:
 	var coat := Color(["2c445e","863955","215d5c","b77a34","552c4f","f1dcb6","413954","316777","723c37","19283f","365453"][(k*7)%11])
 	var ivory := Color("fff1d2")
 	var gown := k%2 == 1 and role in ["guest","vip"]
+	female = gown
 	match role:
 		"guard": coat = Color("1d2b42")
 		"staff": coat = ivory
@@ -54,6 +58,10 @@ func setup(variant: int, role: String) -> void:
 	add_child(shade)
 	shade.position = Vector3(0,.021,-.035)
 
+func cough_path() -> String:
+	var use_female := cough_mode==Cough.FEMALE or (cough_mode==Cough.AUTO and female)
+	return "res://audio/cough_f.wav" if use_female else "res://cough.wav"
+
 func animate(phase: float, speed: float, action: String, delta: float) -> void:
 	clock += delta
 	var seated := action.begins_with("sit")
@@ -70,10 +78,8 @@ func animate(phase: float, speed: float, action: String, delta: float) -> void:
 		cough_time = 0.0
 		if not sound:
 			sound = AudioStreamPlayer3D.new()
-			if FileAccess.file_exists("res://cough.wav"):
-				sound.stream = AudioStreamWAV.load_from_file("res://cough.wav")
-			else:
-				sound.stream = load("res://cough.wav")
+			var clip := cough_path()
+			sound.stream = AudioStreamWAV.load_from_file(clip) if FileAccess.file_exists(clip) else load(clip)
 			sound.unit_size = 4.0
 			sound.max_distance = 15.0
 			add_child(sound)

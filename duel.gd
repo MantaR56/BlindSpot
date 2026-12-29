@@ -4,16 +4,16 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://audience.gd")
 const PORT := 28732
-const MAGIC := 0x32445342 # BSD2
+const MAGIC := 0x33445342 # BSD3
 const HEADER := 7
-const STATE_BYTES := 26
+const STATE_BYTES := 27
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 16384
 const TIMEOUT := 8.0
-const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1}
-const KEYS := ["npc","minutes","attempts","spectators"]
-const LOW := [8,1,1,0]
-const HIGH := [60,30,5,1]
+const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0}
+const KEYS := ["npc","minutes","attempts","spectators","cough"]
+const LOW := [8,1,1,0,0]
+const HIGH := [60,30,5,1,2]
 const PHASES := ["lobby","playing","result"]
 const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
 enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE }
@@ -269,23 +269,23 @@ func _state(snapshot := PackedByteArray()) -> void:
 	data.encode_u32(0,revision)
 	data.encode_u32(4,round_id)
 	for i in KEYS.size(): data[8+i] = config[KEYS[i]]
-	data[12] = PHASES.find(phase)
-	data[13] = int(host_ready) | int(guest_ready)<<1 | int(final_phase)<<2 | int(host_back)<<3 | int(guest_back)<<4
-	data[14] = attempts_left
-	data[15] = last_miss+1
-	data[16] = _outcome
-	data[17] = spy_index+1 if phase=="result" else 0
-	data.encode_u32(18,roundi(time_left*1000))
-	data.encode_u32(22,roundi(maxf(0,final_left)*1000))
+	data[13] = PHASES.find(phase)
+	data[14] = int(host_ready) | int(guest_ready)<<1 | int(final_phase)<<2 | int(host_back)<<3 | int(guest_back)<<4
+	data[15] = attempts_left
+	data[16] = last_miss+1
+	data[17] = _outcome
+	data[18] = spy_index+1 if phase=="result" else 0
+	data.encode_u32(19,roundi(time_left*1000))
+	data.encode_u32(23,roundi(maxf(0,final_left)*1000))
 	data.append_array(snapshot)
 	_send(STATE,data)
 
 func _apply(data:PackedByteArray) -> bool:
-	if data.size()<STATE_BYTES or data[12]>=PHASES.size() or data[16]>=OUTCOMES.size(): return false
+	if data.size()<STATE_BYTES or data[13]>=PHASES.size() or data[17]>=OUTCOMES.size(): return false
 	for i in KEYS.size():
 		if data[8+i]<LOW[i] or data[8+i]>HIGH[i]: return false
 	var count := data[8]+1
-	if data[15]>count or data[17]>count or data[14]>data[10]: return false
+	if data[16]>count or data[18]>count or data[15]>data[10]: return false
 	if data.size()>STATE_BYTES:
 		if data.size()!=STATE_BYTES+Audience.HEADER+count*Audience.ROW: return false
 		if data.decode_u32(STATE_BYTES)!=Audience.MAGIC or data[STATE_BYTES+4]!=count: return false
@@ -295,21 +295,21 @@ func _apply(data:PackedByteArray) -> bool:
 	revision = data.decode_u32(0)
 	round_id = data.decode_u32(4)
 	for i in KEYS.size(): config[KEYS[i]] = data[8+i]
-	phase = PHASES[data[12]]
+	phase = PHASES[data[13]]
 	if phase=="lobby": _latest = PackedByteArray()
-	host_ready = (data[13]&1)!=0
-	guest_ready = (data[13]&2)!=0
-	final_phase = (data[13]&4)!=0
-	host_back = (data[13]&8)!=0
-	guest_back = (data[13]&16)!=0
-	attempts_left = data[14]
-	last_miss = data[15]-1
-	_outcome = data[16]
+	host_ready = (data[14]&1)!=0
+	guest_ready = (data[14]&2)!=0
+	final_phase = (data[14]&4)!=0
+	host_back = (data[14]&8)!=0
+	guest_back = (data[14]&16)!=0
+	attempts_left = data[15]
+	last_miss = data[16]-1
+	_outcome = data[17]
 	reason = OUTCOMES[_outcome]
 	winner = ("sniper" if _outcome<=2 else "spy") if phase=="result" else ""
-	spy_index = data[17]-1
-	time_left = data.decode_u32(18)*.001
-	final_left = data.decode_u32(22)*.001 if final_phase else -1.0
+	spy_index = data[18]-1
+	time_left = data.decode_u32(19)*.001
+	final_left = data.decode_u32(23)*.001 if final_phase else -1.0
 	connected = true
 	return true
 

@@ -3,7 +3,7 @@ extends RefCounted
 # One-way protocol. No RPC, commands, scene paths or Variant deserialization.
 const PORT := 28731
 const LIMIT := 8
-const MAGIC := 0x32565342
+const MAGIC := 0x33565342
 const HEADER := 10
 const ROW := 14
 const RATE := 1.0/20.0
@@ -58,6 +58,8 @@ func snapshot(game) -> PackedByteArray:
 	data.encode_u32(0,MAGIC)
 	data[4] = order.size()
 	data[5] = int(game.paused and not game.in_match()) | (int(game.run.finished or game.duel.phase=="result")<<1) | (int(game.run.done[0])<<2)
+	# Send one global voice rule. Do not send a spy-specific gender flag.
+	data[5] |= game.duel.config.cough<<3
 	data.encode_u32(6,roundi(game.run.elapsed*1000))
 	var off := HEADER
 	for index in order:

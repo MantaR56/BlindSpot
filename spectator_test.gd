@@ -31,6 +31,8 @@ func start() -> void:
 	await physics_frame
 	expect(host.stream.host(host.people.size(),"127.0.0.1",0),"start on loopback")
 	var port:int = host.stream.listener.get_local_port()
+	host.duel.config.cough = 2
+	host.player.body.cough_mode = 2
 	watcher.pause_game(true)
 	watcher.stream.join("127.0.0.1",port)
 	await tick(5)
@@ -47,6 +49,7 @@ func start() -> void:
 		expect(a.appearance==copy.appearance and a.role==copy.role,"matching costumes")
 		expect(a.position.distance_to(copy.position)<.002,"matching positions")
 		expect(copy.collision_layer==0,"no viewer physics")
+		expect(copy.body.cough_mode==2,"same cough rule on every replica")
 	var before:float = watcher.run.elapsed
 	watcher.advance(1.0,Vector2.RIGHT,true)
 	watcher.mimic()
@@ -69,6 +72,9 @@ func start() -> void:
 	await tick(3)
 	watcher.viewer.animate(watcher.people,.05)
 	expect(watcher.people[idx].body.coughing,"visible interruption")
+	var sound = watcher.people[idx].body.sound
+	expect(sound.stream!=null and sound.stream.get_length()>.5,"female cough clip")
+	expect(watcher.people[idx].body.cough_path()=="res://audio/cough_f.wav","female voice selected")
 	expect(watcher.people[idx].position.distance_to(host.player.position)<.002,"follow movement")
 	watcher.pause_game(true)
 	host.advance(.1,Vector2.ZERO,false)

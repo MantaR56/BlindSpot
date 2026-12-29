@@ -13,6 +13,8 @@ var age := 0.0
 var hide_ui := false
 
 func apply(game, data:PackedByteArray) -> bool:
+	var cough_mode := (data[5]>>3)&3
+	if cough_mode>2: return false
 	var first := markers.is_empty()
 	if first:
 		for a in game.people:
@@ -50,6 +52,7 @@ func apply(game, data:PackedByteArray) -> bool:
 		angles[i] = data.decode_s16(off+4)*.0001
 		phases[i] = data.decode_u16(off+6)*.0001
 		speeds[i] = data[off+8]*.01
+		a.body.cough_mode = cough_mode
 		a.action = Stream.ACTS[data[off+9]]
 		a.hub = data[off+13]-1
 		if a.hub>=game.house.circles.size(): return false
