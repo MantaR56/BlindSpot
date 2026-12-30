@@ -35,6 +35,8 @@ for sha in run("git", "rev-list", "--first-parent", "--reverse", "HEAD").splitli
     if path not in files:
         continue
     text = run("git", "show", sha + ":" + path)
+    if "config/version=" not in text and "README.md" in files:
+        text = run("git", "show", sha + ":README.md")
     match = re.search(r'^(?:config/version="|# Blind Spot )(\d+\.\d+\.\d+)', text, re.M)
     if match and match[1] in notes:
         history[match[1]] = sha
