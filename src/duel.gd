@@ -4,23 +4,30 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://src/audience.gd")
 const PORT := 28732
-const MAGIC := 0x43445342 # BSDC
+const MAGIC := 0x44445342 # BSDD
 const HEADER := 7
 const Security = preload("res://src/security.gd")
 const SECURITY_OFFSET := 84
-const STATE_BYTES := SECURITY_OFFSET + Security.BYTES
+const MODE_OFFSET := SECURITY_OFFSET + Security.BYTES
+const STATE_BYTES := MODE_OFFSET + 2
+const AGENT_PID := 2
+var agent_index := -1
+var agent_motion := Vector2.ZERO
+var agent_tablet := false
+var agent_timeout := 0.0
+var agent_reach := Callable()
 var security := Security.new()
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 49152
 const TIMEOUT := 8.0
-const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5,"calls":2,"duration":60,"checks":2,"lies":1}
-const KEYS := ["npc","minutes","attempts","spectators","cough","chains","calls","duration","checks","lies"]
-const RULE_OFFSETS := [8,9,10,11,12,75,76,77,78,79]
-const LOW := [8,1,1,0,0,1,0,30,0,0]
-const HIGH := [60,30,5,1,2,6,4,60,4,1]
+const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5,"calls":2,"duration":60,"checks":2,"lies":1,"mode":0}
+const KEYS := ["npc","minutes","attempts","spectators","cough","chains","calls","duration","checks","lies","mode"]
+const RULE_OFFSETS := [8,9,10,11,12,75,76,77,78,79,MODE_OFFSET]
+const LOW := [8,1,1,0,0,1,0,30,0,0,0]
+const HIGH := [60,30,5,1,2,6,4,60,4,1,1]
 const PHASES := ["lobby","playing","result"]
 const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
-enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST, ASK, CHECK_ANSWER, DECIDE, END_QUESTIONS, SECURITY_ORDER }
+enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST, ASK, CHECK_ANSWER, DECIDE, END_QUESTIONS, SECURITY_ORDER, WALK }
 
 var phase := "idle"
 var is_host := false
@@ -192,7 +199,15 @@ func choose(value:int) -> void:
 		# Never transmit the private selection or the moment it was made.
 		choice = value
 
+func stop_agent() -> void:
+	agent_motion = Vector2.ZERO
+	agent_tablet = false
+	agent_timeout = 0
+
 func _clear_match() -> void:
+	stop_agent()
+	agent_index = -1
+	agent_reach = Callable()
 	security = Security.new()
 	facts = Testimony.new()
 	public_order = []
@@ -373,6 +388,7 @@ func release_guest() -> void:
 func _begin_interview(index:int) -> void:
 	if warmup>0 or interview>=0 or calls_left<=0 or index>config.npc or spy_index<0: return
 	_reset_dialogue()
+	stop_agent()
 	calls_left -= 1
 	interview = index
 	interview_left = config.duration
@@ -533,6 +549,7 @@ func _state(snapshot := PackedByteArray()) -> void:
 	data[81] = verdict+1
 	data.encode_u16(82,ceili(decision_left*1000))
 	security.write(data,SECURITY_OFFSET)
+	data[MODE_OFFSET+1] = agent_index+1
 	data.append_array(snapshot)
 	_send(STATE,data)
 
@@ -556,6 +573,11 @@ func _apply(data:PackedByteArray) -> bool:
 			for i in KEYS.size():
 				if data[RULE_OFFSETS[i]]!=config[KEYS[i]]: return false
 	var count := data[8]+1
+	var index:int = data[MODE_OFFSET+1]-1
+	if index>=count or (index>=0 and data[MODE_OFFSET]==0): return false
+	if data[MODE_OFFSET]==1 and data.size()>STATE_BYTES and index<0: return false
+	if agent_index>=0 and incoming!="lobby" and index!=agent_index: return false
+	agent_index = index
 	if not security.read(data,SECURITY_OFFSET,count): return false
 	if data.decode_u16(64)>PREVIEW*1000 or data[66]>count or data[67]>data[76] or data.decode_u16(68)>data[77]*1000: return false
 	var decision_ms := data.decode_u16(82)
@@ -621,7 +643,28 @@ func _apply(data:PackedByteArray) -> bool:
 	return true
 
 # Centimetre coordinates only. Keep the sniper's marks and target ID private.
+# The operative sends intentions. The spy simulation owns collisions and reach.
+func walk(direction:Vector2,tablet:bool) -> void:
+	if not config.mode or phase!="playing" or is_spy() or interview>=0 or agent_index<0: return
+	if _aim_delay>0 and direction==agent_motion and tablet==agent_tablet: return
+	_aim_delay = Audience.RATE
+	agent_motion = direction.limit_length()
+	agent_tablet = tablet
+	var data := PackedByteArray()
+	data.resize(11)
+	data.encode_u32(0,revision)
+	data.encode_u32(4,round_id)
+	data[8] = roundi(agent_motion.x*100)+100
+	data[9] = roundi(agent_motion.y*100)+100
+	data[10] = int(tablet)
+	_send(WALK,data)
+
+func reachable(index:int) -> bool:
+	if not config.mode: return true
+	return not agent_tablet and agent_index>=0 and index!=agent_index and agent_reach.is_valid() and agent_reach.call(index)
+
 func send_aim(point:Vector3,source:=Vector3.ZERO) -> void:
+	if config.mode: return
 	if not source.is_finite() or source.length_squared()>6400: return
 	if not point.is_finite() or point.length_squared()>6400: return
 	if phase=="practice":
@@ -642,7 +685,16 @@ func send_aim(point:Vector3,source:=Vector3.ZERO) -> void:
 	_send(AIM,data)
 
 func _receive(kind:int,data:PackedByteArray) -> bool:
+	if kind==WALK:
+		if not connected or data.size()!=11 or data[8]>200 or data[9]>200 or data[10]>1: return false
+		if phase!="playing" or not is_spy() or not config.mode or interview>=0: return true
+		if data.decode_u32(0)!=revision or data.decode_u32(4)!=round_id: return true
+		agent_timeout = .35
+		agent_tablet = data[10]==1
+		agent_motion = Vector2.ZERO if agent_tablet else (Vector2(data[8]-100,data[9]-100)*.01).limit_length()
+		return true
 	if kind==AIM:
+		if config.mode: return true
 		if not connected or data.size()!=20: return false
 		if phase!="playing" or not is_spy(): return true
 		if data.decode_u32(0)!=revision or data.decode_u32(4)!=round_id: return true
@@ -684,7 +736,7 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 		CHECK_ANSWER:
 			if phase=="playing" and data[8]==interview and data[9]==calls_left*16+history.size(): _check_answer()
 		CALL_GUEST:
-			if phase=="playing" and data[9]==calls_left: _begin_interview(data[8])
+			if phase=="playing" and data[9]==calls_left and reachable(data[8]): _begin_interview(data[8])
 		SECURITY_ORDER:
 			if phase=="playing" and data[8] in [Security.DOC,Security.GUARD]:
 				_authorize_order(data[8],data[9])
@@ -694,7 +746,7 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 			if phase=="playing" and decision_left>0 and data[8]==interview and data[9]==calls_left:
 				_end_interview(kind==DECIDE)
 		ACCUSE:
-			if phase=="playing" and data[9]==attempts_left: _judge(data[8])
+			if phase=="playing" and data[9]==attempts_left and reachable(data[8]): _judge(data[8])
 		REMATCH: rematch()
 		RETURN_VOTE:
 			if phase=="playing" and data[8]<=1:
@@ -783,6 +835,7 @@ func tick(dt:float) -> void:
 	if sent[1]>0: _out = _out.slice(sent[1])
 
 func order(action:int,target:int) -> void:
+	if not config.mode: return
 	if warmup>0 or interview>=0 or target<0 or target>config.npc: return
 	if action==Security.DIVERT:
 		if phase=="idle" or (phase=="playing" and is_spy()):
@@ -792,5 +845,6 @@ func order(action:int,target:int) -> void:
 		elif phase=="playing" and not is_spy(): _command(SECURITY_ORDER,action,target)
 
 func _authorize_order(action:int,target:int) -> void:
+	if not config.mode or (action==Security.DOC and not reachable(target)): return
 	if warmup>0 or interview>=0: return
 	if security.request(self,action,target): _state()

@@ -94,7 +94,7 @@ func animate(phase: float, speed: float, action: String, delta: float) -> void:
 	if coughing: pulse = exp(-pow((cough_time-.27)/.085,2.0)) + .8*exp(-pow((cough_time-.52)/.079,2.0))
 	var walk := clampf(speed/1.48,0,1)*(1.0-fold)
 	var t := action_time
-	var page := pose=="read" or pose=="score"
+	var page := pose in ["read","score","tablet"]
 	# Local gesture keys keep the grip and prop together through replay seeks.
 	var reach := smoothstep(.19,.83,t)*(1.0-smoothstep(1.48,2.1,t))
 	var grasp := smoothstep(.68,1.04,t)
@@ -141,7 +141,7 @@ func animate(phase: float, speed: float, action: String, delta: float) -> void:
 			bow -= (.23 if pose=="dial" else .13)*reach
 			gaze = -.36*reach if pose!="lamp" else -.23+.26*turn_key
 			glance = (.14 if pose=="tune" else -.11)*reach
-		"read","score":
+		"read","score","tablet":
 			gaze = -.4
 			glance = .095*sin(t*5.)
 			if t>.21: held = pose

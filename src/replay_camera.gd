@@ -37,7 +37,7 @@ func leave(game) -> void:
 	if saved.is_empty(): return
 	game.camera.transform = camera_pose
 	game.camera.fov = fov
-	game.house.facade(game.camera,game.scope!=null)
+	game.house.facade(game.camera,game.scope!=null and not game.duel.config.mode)
 	game.house.apply_traces(saved_traces)
 	for i in saved.size():
 		var a = game.people[i]

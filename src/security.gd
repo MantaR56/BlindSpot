@@ -137,6 +137,7 @@ func world(game) -> void:
 	var patrol := []
 	var guests := []
 	for a in game.people:
+		if game.duel.config.mode and a.pid==game.duel.AGENT_PID: continue
 		if a.pid==0 or a.chair>=0 or stopped(a.pid): continue
 		if a.role in ["guard","staff"]: patrol.append(a)
 		elif diversion_room>=0: guests.append(a)

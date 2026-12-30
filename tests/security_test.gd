@@ -80,6 +80,6 @@ func test() -> void:
 	game.duel.local_tick(10)
 	game.duel.order(Security.DIVERT,1)
 	game.advance(.016,Vector2.ZERO,false)
-	expect(game.people.any(func(a): return a.role=="guard" and game.duel.security.responding(a.pid)),"spy training diversion")
+	expect(game.duel.security.diversions_left==1,"standard training has no diversion")
 	print("Security orders: failures=",failures)
 	quit(failures)

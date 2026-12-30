@@ -7,7 +7,7 @@ const MAGIC := 0x36565342 # BSV6
 const HEADER := 12
 const ROW := 14
 const RATE := 1.0/20.0
-const ACTS := ["idle","walk","listen","talk","drink","inspect","cough","swap","bug","file","look","score","read","watch","wave","sit","sit_talk","sit_listen","sit_note","sit_read","sit_cough","replica","tune","stash","lamp","dial","mail"]
+const ACTS := ["idle","walk","listen","talk","drink","inspect","cough","swap","bug","file","look","score","read","watch","wave","sit","sit_talk","sit_listen","sit_note","sit_read","sit_cough","replica","tune","stash","lamp","dial","mail","tablet"]
 const ROLES := ["guest","staff","vip","guard"]
 var listener := TCPServer.new()
 var clients: Array[StreamPeerTCP] = []
@@ -72,7 +72,7 @@ func snapshot(game) -> PackedByteArray:
 		data.encode_s16(off+2,roundi(actor.position.z*1000))
 		data.encode_s16(off+4,roundi(wrapf(actor.body.rotation.y,-PI,PI)*10000))
 		data.encode_u16(off+6,roundi(fposmod(actor.phase,TAU)*10000))
-		data[off+8] = clampi(roundi(actor.get_real_velocity().length()*100),0,200)
+		data[off+8] = 0 if actor.velocity==Vector3.ZERO else clampi(roundi(actor.get_real_velocity().length()*100),0,200)
 		data[off+9] = ACTS.find(actor.action)
 		data[off+10] = ROLES.find(actor.role)
 		data.encode_u16(off+11,actor.appearance)

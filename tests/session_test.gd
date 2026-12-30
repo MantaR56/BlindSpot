@@ -114,43 +114,20 @@ func test() -> void:
 	spy.player.position = Vector3(0,0,-1.62)
 	spy.advance(.02,Vector2.ZERO,false)
 	var index:int = spy.stream.order.find(0)
-	var sec = spy.duel.security
-	var copy = sniper.duel.security
-	spy.advance(.1,Vector2.ZERO,true)
-	expect(spy.run.active==0,"start ring before document check")
-	sniper.duel.order(sec.DOC,index)
+	var radio := InputEventKey.new()
+	radio.pressed = true
+	radio.keycode = KEY_G
+	sniper._input(radio)
+	spy._input(radio)
+	sniper.duel.order(0,index)
+	sniper.duel._command(sniper.duel.SECURITY_ORDER,1,1)
+	spy.duel.order(2,2)
 	await tick()
-	var start_pos:Vector3 = spy.player.position
-	spy.advance(.1,Vector2.DOWN,true)
-	expect(sec.stopped(0) and spy.player.position==start_pos and spy.run.active<0 and spy.run.failures==0,"forced stop, no cough")
-	expect(copy.docs_left==2 and copy.doc_mask==0 and copy.doc_left>0,"no report before check finishes")
-	await tick(140)
-	expect(not sec.stopped(0) and copy.doc_mask&1 and sniper.duel.spy_index==-1,"gallery report, identity private")
-	var radio_key := InputEventKey.new()
-	radio_key.pressed = true
-	radio_key.keycode = KEY_G
-	sniper._input(radio_key)
-	expect(sniper.security_panel.opened,"LAN scope opens orders despite spectator renderer")
-	radio_key.keycode = KEY_1
-	sniper._input(radio_key)
-	await tick()
-	expect(copy.blocked(0) and sec.blocked(10) and not sec.blocked(1),"guard locks both gallery stations")
-	spy.advance(.05,Vector2.ZERO,false)
-	spy.advance(.05,Vector2.ZERO,true)
-	expect(spy.run.active<0,"cannot start protected mission")
-	spy.duel.order(sec.DIVERT,0)
-	expect(sec.diversions_left==1,"same-room diversion rejected")
-	radio_key.keycode = KEY_G
-	spy._input(radio_key)
-	radio_key.keycode = KEY_2
-	spy._input(radio_key)
-	await tick()
-	expect(copy.diversion_room==1 and not sec.blocked(0) and copy.guards_left==1,"diversion opens guarded room")
-	spy.advance(.05,Vector2.ZERO,false)
+	expect(not spy.security_panel.opened and not sniper.security_panel.opened,"no radio in sniper mode")
+	expect(spy.duel.security.docs_left==3 and spy.duel.security.guards_left==2 and spy.duel.security.diversions_left==1,"orders disabled in sniper mode")
 	sniper.duel.call_guest(index)
 	await tick()
 	expect(spy.duel.interview==index and sniper.duel.interview==index,"shared interview")
-	var frozen:float = sec.diversion_left
 	expect(sniper.duel.calls_left==2 and sniper.duel.interview_left>44 and sniper.duel.interview_left<=45,"selected call budget and duration")
 	sniper.duel.ask(0)
 	await tick()
@@ -183,7 +160,6 @@ func test() -> void:
 	await tick()
 	expect(sniper.duel.verdict==-1 and sniper.duel.checks_left==0,"next answer clears verdict, budget stays exhausted")
 	expect(sniper.duel.verified=={0:0},"earlier lie retained in transcript")
-	expect(sec.diversion_left==frozen,"security timer paused in interview")
 	sniper.duel.end_questions()
 	await tick()
 	sniper.duel.release_guest()

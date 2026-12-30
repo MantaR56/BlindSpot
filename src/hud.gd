@@ -215,13 +215,17 @@ func _draw() -> void:
 	if sim.duel.interview>=0:
 		interview_panel()
 		return
+	if sim.scope and sim.duel.config.mode and sim.scope.tablet.opened:
+		sim.scope.tablet.draw(self,sim)
+		sim.scope.draw(self,sim)
+		return
 	if sim.duel.warmup>0 and (sim.in_match() or sim.screen=="training" and not sim.viewer):
 		var x := size.x*.5
 		draw_rect(Rect2(x-182,100,364,55),PANEL)
 		center(122,"ОСМОТР ОСОБНЯКА     /     %02d" % ceili(sim.duel.warmup),GOLD,16)
 		center(144,"Tab   План     ·     Задания и обвинения закрыты",MUTED,13)
 	sim.party.draw_speakers(self,sim)
-	if sim.in_match() and sim.duel.is_spy():
+	if sim.in_match() and sim.duel.is_spy() and not sim.duel.config.mode:
 		preload("res://src/aim.gd").draw(self,sim.camera,sim.duel.aim,sim.duel.origin)
 	if sim.scope:
 		var final:bool = sim.duel.final_phase
@@ -399,7 +403,7 @@ func results_menu() -> void:
 		detail = "%s    ·    Шпион № %02d    ·    Цепочки %d / %d" % [duel.reason,sim.scope.number(0),sim.run.completed_chains(),sim.run.required]
 	elif match_over:
 		var won:bool = (duel.winner=="spy")==duel.is_spy()
-		title = "Победил шпион" if duel.winner=="spy" else "Победил снайпер"
+		title = "Победил шпион" if duel.winner=="spy" else ("Победил оперативник" if duel.config.mode else "Победил снайпер")
 		badge = "П О Б Е Д А" if won else "П О Р А Ж Е Н И Е"
 		detail = "%s     ·     Шпион   № %02d" % [duel.reason,duel.spy_index+1]
 	draw_rect(Rect2(Vector2.ZERO,size),Color("060d19ab"))
@@ -499,7 +503,10 @@ func menu() -> void:
 	draw_line(Vector2(448,89),Vector2(823,89),Color("ffffff33"))
 	var hints := [["WASD","Ходьба"],["Мышь","Поворот камеры"],["C  /  X","Беседа  /  стул"],["H  /  ПКМ","Круги  /  осмотреться"],["E","Задание по подсказке"],["F  /  Ctrl","Имитация  /  автопилот"],["Tab","План особняка"],["F3  /  F4","Статистика  /  замер FPS"]]
 	var note := ["Если прервать задание, шпион закашляется.","Повторить попытку можно через 1,25 с."]
-	if sim.scope:
+	if sim.scope and sim.duel.config.mode:
+		hints = [["WASD","Ходьба"],["Мышь","Осмотреться"],["T","Планшет"],["1–6","Камеры на планшете"],["G","Охрана и документы"],["F10","Вызвать на допрос"],[sim.controls.label(7),"Удерживать для обвинения"],["Tab","План особняка"]]
+		note = ["Подойди к гостю на 3 м для допроса.","С планшета можно отмечать гостей."]
+	elif sim.scope:
 		var k = sim.controls
 		hints = [[k.pair(0),"Вдоль фасада"],[k.pair(2),"Приблизить / отдалить"],[k.label(4),"Ускориться"],[k.label(5),"Отметить гостя"],[k.label(6),"Вне подозрений"],[k.label(7),"Удерживать для обвинения"],[k.label(8),"Очистить отметки"],[k.label(9),"Взгляд прямо"]]
 		note = ["Удерживай прицел на одном персонаже.","Следи за жестами и слушай звуки."]
@@ -604,7 +611,7 @@ func interview_panel() -> void:
 			line_at(65,428,"Гость вернётся в зал без потери попытки.",LIGHT,16)
 			line_at(65,457,"Если время истечёт, гость уйдёт сам.",MUTED,16)
 		else:
-			line_at(65,205,"Снайпер выбирает",LIGHT,25)
+			line_at(65,205,"Оперативник выбирает" if d.config.mode else "Снайпер выбирает",LIGHT,25)
 			line_at(65,247,"Обвинить гостя или отпустить его?",GOLD,18)
 			line_at(65,300,"До решения время матча остановлено.",MUTED,16)
 	else:
@@ -669,8 +676,9 @@ func interview_panel() -> void:
 		line_at(562,395,"УЧАСТИЕ",GOLD,14)
 		line_at(562,433,"Вас допрашивают" if d.interview==d.spy_index else "Вы наблюдаете за допросом гостя",LIGHT,17)
 		line_at(562,466,"Во время допроса движение и задания недоступны",MUTED,15)
-	var hint := "Снайпер выбирает вопрос"
-	if deciding: hint = "Снайпер принимает решение"
+	var other := "Оперативник" if d.config.mode else "Снайпер"
+	var hint := other+" выбирает вопрос"
+	if deciding: hint = other+" принимает решение"
 	elif pending: hint = "Ответ через %.1f с" % d.answer_left
 	elif d.interview_left<4: hint = "На новый вопрос не хватит времени"
 	elif can_ask: hint = "1–9    Задать вопрос"

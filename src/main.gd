@@ -7,6 +7,7 @@ const Audience = preload("res://src/audience.gd")
 const Viewer = preload("res://src/viewer.gd")
 const Front = preload("res://src/front.gd")
 const Duel = preload("res://src/duel.gd")
+const Operative = preload("res://src/operative.gd")
 const Scope = preload("res://src/scope.gd")
 var duel := Duel.new()
 const SecurityPanel = preload("res://src/security_panel.gd")
@@ -103,7 +104,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.0 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.1 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -303,6 +304,14 @@ func in_match() -> bool:
 func end_screen() -> bool:
 	return screen=="archive" or duel.phase=="result" or (screen=="training" and run.finished)
 
+func agent_can_reach(index:int) -> bool:
+	if index<0 or index>=duel.public_order.size(): return false
+	var body := people[Duel.AGENT_PID]
+	var guest := people[duel.public_order[index]]
+	if body==guest or body.place.distance_to(guest.place)>3.0: return false
+	var ray := PhysicsRayQueryParameters3D.create(body.position+Vector3.UP*1.42,guest.position+Vector3.UP*(1.0 if guest.seated else 1.42),1|8)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
 func begin_round() -> void:
 	screen = "duel"
 	seed_value = randi_range(1,999999)
@@ -315,9 +324,16 @@ func begin_round() -> void:
 			stream.order = range(people.size())
 			stream.order.shuffle()
 		duel.public_order = stream.order.duplicate()
+		if duel.config.mode:
+			duel.agent_index = stream.order.find(Duel.AGENT_PID)
+			duel.agent_reach = agent_can_reach
+			var body := people[Duel.AGENT_PID]
+			body.release(house)
+			body.position = Vector3(0,0,4)
+			body.body.rotation.y = 0
 		camera_tick(0.0)
 	else:
-		scope = Scope.new()
+		scope = Operative.new() if duel.config.mode else Scope.new()
 		scope.setup(self)
 
 func tick_duel(dt:float) -> void:
@@ -386,7 +402,7 @@ func pause_game(state:bool) -> void:
 	if player and player.body.sound and not in_match(): player.body.sound.stream_paused = state
 	if scope:
 		scope.cancel()
-		scope.outlines.sync(self,scope.marks,scope.aim)
+		if not duel.config.mode: scope.outlines.sync(self,scope.marks,scope.aim)
 	hud.menu_open(state)
 	hud.queue_redraw()
 
@@ -455,6 +471,14 @@ func _input(e:InputEvent) -> void:
 		hud.queue_redraw()
 		get_viewport().set_input_as_handled()
 		return
+	if scope is Operative and viewer and not paused and not end_screen() and not scope.journal.opened:
+		var device = scope.get("tablet")
+		if device.handle(self,e):
+			security_panel.opened = false
+			scope.cancel()
+			hud.queue_redraw()
+			get_viewport().set_input_as_handled()
+			return
 	if scope and not paused and not end_screen() and scope.journal.handle(scope,e):
 		hud.queue_redraw()
 		get_viewport().set_input_as_handled()
@@ -611,7 +635,11 @@ func camera_tick(delta:float) -> void:
 		if not looking: orbit = lerpf(orbit,0,1.0-exp(-12*delta))
 	if scope:
 		scope.update(self,delta)
-		if viewer or practice: duel.send_aim(preload("res://src/aim.gd").point(self),camera.global_position)
+		if scope is Operative:
+			var watching:bool = scope.get("tablet").opened
+			var stationary:bool = paused or watching or scope.journal.opened or Input.is_physical_key_pressed(KEY_TAB)
+			duel.walk(Vector2.ZERO if stationary else movement().rotated(-yaw),watching)
+		elif viewer or practice: duel.send_aim(preload("res://src/aim.gd").point(self),camera.global_position)
 		if practice and end_screen() and not paused: pause_game(true)
 		return
 	var back := Vector3.BACK.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw+orbit)
@@ -664,6 +692,9 @@ func _physics_process(delta:float) -> void:
 func advance(delta:float,dir:Vector2,held:bool) -> void:
 	if viewer or (scope and not practice) or (paused and not in_match()) or run.finished or duel.interview>=0: return
 	var security = duel.security
+	if duel.config.mode:
+		duel.agent_timeout -= delta
+		if duel.agent_timeout<=0: duel.stop_agent()
 	if security.stopped(0):
 		dir = Vector2.ZERO
 		held = false
@@ -715,7 +746,11 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 	for a in people:
 		var d := dir
 		var prev := a.action
-		if security.stopped(a.pid):
+		if duel.config.mode and a.pid==Duel.AGENT_PID:
+			d = duel.agent_motion
+			a.action = "tablet" if duel.agent_tablet else ("idle" if d==Vector2.ZERO else "walk")
+			if duel.agent_tablet: a.velocity = Vector3.ZERO
+		elif security.stopped(a.pid):
 			a.velocity = Vector3.ZERO
 			d = Vector2.ZERO
 			a.action = "sit_read" if a.chair>=0 else "read"
@@ -744,7 +779,10 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 			a.action = a.voice if a.voice else "idle"
 			a.turn(house.circles[party.joined]-a.place,delta)
 		else: a.action = "idle" if d==Vector2.ZERO else "walk"
-		a.step(d,delta)
+		if security.stopped(a.pid) or a.action=="tablet":
+			a.body.animate(a.phase,0.0,a.action,delta)
+		else:
+			a.step(d,delta)
 		var room := house.zone(a.place)
 		if a.room!=room:
 			a.room = room

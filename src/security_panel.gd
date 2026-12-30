@@ -7,9 +7,10 @@ var selected := -1
 var last_budget := -1
 
 func _available(game) -> bool:
+	if not game.duel.config.mode: return false
 	if game.paused or game.review.active or game.end_screen() or game.duel.interview>=0: return false
 	if game.screen not in ["duel","training"] or game.duel.warmup>0: return false
-	if game.scope: return not game.scope.journal.opened
+	if game.scope: return not game.scope.journal.opened and not game.scope.tablet.opened
 	return not game.viewer
 
 func _shortcut(game) -> int:
@@ -73,7 +74,7 @@ func paint(hud,game) -> void:
 	var s = game.duel.security
 	var sniper:bool = game.scope!=null
 	if sniper: _capture(s)
-	var title := "Контрразведка" if sniper else "Отвлечь гостей"
+	var title := "Охрана" if sniper else "Отвлечь гостей"
 	var x:float = hud.size.x-260
 	var y := 178.0 if sniper else 96.0
 	var key := "F8" if _shortcut(game)==KEY_F8 else "G"
@@ -106,11 +107,12 @@ func paint(hud,game) -> void:
 	if sniper:
 		hud.draw_rect(Rect2(x,y,236,62),hud.PANEL)
 		hud.line_at(x+12,y+21,"Документы    ·    %d" % s.docs_left,hud.GOLD,15)
-		var ready:bool = s.doc_left<=0 and s.docs_left>0 and game.scope.aim>=0
-		var caption := "Наведите прицел на гостя"
+		var nearby:int = game.scope.pick(game)
+		var ready:bool = s.doc_left<=0 and s.docs_left>0 and nearby>=0
+		var caption := "Подойдите к гостю ≤ 3 м"
 		if s.doc_left>0: caption = "Ожидайте результат…"
 		elif s.docs_left<=0: caption = "Проверки закончились"
-		elif ready: caption = "Enter   Проверить № %02d" % game.scope.number(game.scope.aim)
+		elif ready: caption = "Enter   Проверить № %02d" % game.scope.number(nearby)
 		hud.line_at(x+12,y+46,caption,hud.LIGHT if ready else hud.MUTED,14)
 		y += 64
 		if selected>=0:

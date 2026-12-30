@@ -10,7 +10,7 @@ func expect(ok:bool,label:String) -> void:
 		printerr("FAIL: ",label)
 
 func _initialize() -> void:
-	var gestures := Jobs.ACTS+["talk","listen","sit_talk","sit_listen"]
+	var gestures := Jobs.ACTS+["tablet","talk","listen","sit_talk","sit_listen"]
 	for look in [1,4,12,23]:
 		var m = Model.new()
 		root.add_child(m)
@@ -33,7 +33,7 @@ func _initialize() -> void:
 					showed = true
 					expect(m.prop.mesh!=null and m.prop.transform.is_finite(),"hand prop "+action)
 			if action in ["talk","sit_talk"]: expect(moved,"expressive speech")
-			expect(showed==(action in ["swap","replica","bug","file","stash","score","sit_note","mail"]),"prop "+action)
+			expect(showed==(action in ["swap","replica","bug","file","stash","score","sit_note","mail","tablet"]),"prop "+action)
 			m.animate(0,0,"idle",.05)
 			expect(not m.prop or not m.prop.visible,"hide on cancellation")
 		m.free()

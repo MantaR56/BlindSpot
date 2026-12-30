@@ -65,6 +65,7 @@ func render(game) -> void:
 	frame(game.scope!=null and not replay,replay)
 	var room:String = "Внешний периметр" if game.scope or replay else game.house.zone(game.player.place)
 	if replay: room = game.house.zone(game.review.frames[game.review.row()][game.review.spy])
+	if game.scope and game.duel.config.mode and not replay: room = game.scope.facade(game)
 	text(51,41,room,13,MINT)
 	var alert_room := ""
 	var alert_color := CORAL
@@ -330,6 +331,21 @@ func spy_sheet(game) -> void:
 func scope_sheet(game) -> void:
 	var cam:Camera3D = game.camera
 	var unit := PX*OVERVIEW
+	if game.duel.config.mode:
+		title("Оперативник   /   План")
+		if game.duel.agent_index>=0 and game.duel.agent_index<game.people.size():
+			var here:Vector2 = game.people[game.duel.agent_index].place
+			var marker := OVERVIEW_CENTER+(here-Vector2(0,4))*unit
+			sight(marker,-game.yaw,1.3,true)
+			player(marker,-game.yaw)
+		text(SIDE+10,165,game.scope.facade(game),21,MINT)
+		var guide := [["WASD","Ходьба"],["T","Планшет"],["1–6","Выбор камеры"],["G","Охрана и документы"],["F10","Допрос в пределах 3 м"],[game.controls.label(7),"Удерживать для обвинения"]]
+		for i in guide.size():
+			text(SIDE+10,220+i*48,guide[i][0],15,GOLD)
+			text(SIDE+95,220+i*48,guide[i][1],15,IVORY)
+		text(SIDE+10,562,"Камеры позволяют отмечать гостей.",15,MINT)
+		text(SIDE+10,592,"Для допроса подойдите лично.",15,MUTED)
+		return
 	var path := PackedVector2Array()
 	for corner in 4:
 		var angle := corner*PI*.5

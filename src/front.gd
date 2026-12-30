@@ -10,12 +10,13 @@ const MINT := Color("8ee1c2")
 const CORAL := Color("ff9c86")
 const RULE := Color("f6cb8052")
 const HOME := ["Тренировка","Создать лобби","Войти в лобби","Стать зрителем","Настройки","Выход"]
-const HINTS := ["Попробуй обе роли в одиночной игре.","Играй за шпиона и пригласи снайпера по сети.","Найди шпиона с позиции снайпера.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
+const HINTS := ["Попробуй обе роли в одиночной игре.","Выбери режим и пригласи соперника по сети.","Найди шпиона снаружи или внутри особняка.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
 const PREFS := ["npc","quality","sensitivity","volume","music","play_music","fullscreen"]
 const RULES = preload("res://src/duel.gd").KEYS
+var mode_row := RULES.find("mode")+1
 var exit_lobby_row := RULES.size()+1
 var address_row := exit_lobby_row+1
-const LABELS := {"calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
+const LABELS := {"mode":"Режим","calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
 var game
 const ORDER := [0,1,2,3,6,4,5]
 var salon := preload("res://src/salon.gd").new()
@@ -136,6 +137,7 @@ func rect(i:int) -> Rect2:
 			o = middle()
 			if game.duel.phase=="connecting": return Rect2(o+Vector2(324,378),Vector2(298,52))
 			if i==0: return Rect2(o+Vector2(512,554),Vector2(384,54))
+			if i==mode_row: return Rect2(o+Vector2(50,155),Vector2(378,44))
 			if i==exit_lobby_row: return Rect2(o+Vector2(50,554),Vector2(378,54))
 			if i==address_row: return Rect2(o+Vector2(196,42),Vector2(224,43))
 			var y := 115+(i-1)*38+(45 if i>RULES.find("calls") else 0)
@@ -153,7 +155,7 @@ func change(key:String, current:int, step:int) -> int:
 		"chains": return clampi(current+step,1,6)
 		"minutes": return clampi(current+step,1,30)
 		"attempts": return clampi(current+step,1,5)
-		"lies","spectators","fullscreen","play_music": return 1-current
+		"mode","lies","spectators","fullscreen","play_music": return 1-current
 		"cough","quality": return posmod(current+step,3)
 		"volume","music": return clampi(current+5*step,0,100)
 		"sensitivity": return clampi(current+5*step,25,200)
@@ -296,6 +298,12 @@ func _input(e:InputEvent) -> void:
 				var up:bool = e.keycode==KEY_UP or (e.keycode==KEY_TAB and e.shift_pressed)
 				if address.visible and ((selection==1 and not up) or (selection==0 and up)):
 					address.grab_focus()
+				elif page=="lobby" and game.duel.phase!="connecting":
+					# Mode is the last wire rule but the first option in the lobby.
+					var rows := range(count())
+					rows.erase(mode_row)
+					rows.insert(1,mode_row)
+					selection = rows[posmod(rows.find(selection)+(-1 if up else 1),rows.size())]
 				elif page=="home": selection = ORDER[posmod(ORDER.find(selection)+(-1 if up else 1),ORDER.size())]
 				else: selection = posmod(selection+(-1 if up else 1),count())
 		KEY_LEFT,KEY_RIGHT:
@@ -493,6 +501,7 @@ func option(i:int,key:String,value:int) -> void:
 	var sel := selection==i
 	var caption := str(value)
 	match key:
+		"mode": caption = "Контрразведка" if value else "Снайпер"
 		"quality": caption = ["Низкая","Средняя","Высокая"][value]
 		"sensitivity","volume","music": caption += " %"
 		"lies","fullscreen","spectators","play_music": caption = "Да" if value else "Нет"
@@ -502,13 +511,14 @@ func option(i:int,key:String,value:int) -> void:
 		"minutes": caption += " мин"
 		"cough": caption = ["По облику","Мужской","Женский"][value]
 	var mid := box.get_center()
-	var x := box.end.x-98
+	var half := 98 if key=="mode" else 60
+	var x := box.end.x-half-38
 	draw_rect(box,Color("214149") if sel else Color("122e3bee"))
 	if sel: draw_rect(Rect2(box.position,Vector2(3,box.size.y)),GOLD)
 	txt(Vector2(box.position.x+17,mid.y+6),LABELS[key],17,IVORY)
-	txt(Vector2(x-60,mid.y+6),caption,17,GOLD if sel else MINT,120,HORIZONTAL_ALIGNMENT_CENTER)
+	txt(Vector2(x-half,mid.y+6),caption,17,GOLD if sel else MINT,2*half,HORIZONTAL_ALIGNMENT_CENTER)
 	for s in [-1,1]:
-		arrow(Vector2(x+s*74,mid.y),s,GOLD if sel else SOFT)
+		arrow(Vector2(x+s*(half+14),mid.y),s,GOLD if sel else SOFT)
 
 func lobby() -> void:
 	var duel = game.duel
@@ -544,8 +554,11 @@ func lobby() -> void:
 	txt(o+Vector2(145,139),"Вы   %d  :  %d   Соперник" % [duel.wins[mine],duel.wins[1-mine]],16,GOLD,283,HORIZONTAL_ALIGNMENT_RIGHT)
 	txt(o+Vector2(512,373),"ДОПРОСЫ",17,GOLD)
 	line(o+Vector2(619,367),o+Vector2(896,367),RULE)
+	var field:bool = duel.config.mode==1
+	var observer := "Оперативник" if field else "Снайпер"
+	var task := "WASD   Ходьба     ·     T   Планшет с камерами" if field else "Вычислить шпиона среди гостей"
 	for i in 2:
-		var y := 205+i*98
+		var y := 237+i*78
 		var me:bool = duel.is_host==(i==0)
 		var ready_now:bool = duel.host_ready if i==0 else duel.guest_ready
 		var status := "Готов" if ready_now else "Не готов"
@@ -554,10 +567,10 @@ func lobby() -> void:
 		diamond(o+Vector2(61,y-8),9,accent)
 		diamond(o+Vector2(61,y-8),4,INK)
 		var spy:bool = duel.host_spy==(i==0)
-		var role := "Шпион" if spy else "Снайпер"
-		txt(o+Vector2(86,y),role+("  ·  Вы" if me else ""),22)
+		var role := "Шпион" if spy else observer
+		txt(o+Vector2(86,y),role+("  ·  Вы" if me else ""),20)
 		txt(o+Vector2(289,y-2),status,16,accent,139,HORIZONTAL_ALIGNMENT_RIGHT)
-		txt(o+Vector2(86,y+28),"Цепочек до победы   %d из 6" % duel.config.chains if spy else "Вычислить шпиона среди гостей",15,SOFT)
+		txt(o+Vector2(86,y+28),"Цепочек до победы   %d из 6" % duel.config.chains if spy else task,15,SOFT)
 	var hint := "Игра начнётся, когда оба будут готовы."
 	if duel.is_host and not duel.connected: hint = "Передай второму игроку свой IPv4."
 	if duel.error: hint = duel.error
@@ -565,8 +578,9 @@ func lobby() -> void:
 	var help := "Детектор проверяет последний ответ."
 	if duel.config.calls==0: help = "Допросы в этом матче отключены."
 	elif duel.config.checks==0: help = "Допросы пройдут без детектора лжи."
-	txt(o+Vector2(50,413),help,16,IVORY,383)
-	txt(o+Vector2(50,442),"Изменения сбросят готовность обоих.",15,SOFT)
+	txt(o+Vector2(50,405),"Оба игрока ходят среди гостей." if field else "Снайпер наблюдает за залами снаружи.",16,IVORY,383)
+	txt(o+Vector2(50,433),help,15,SOFT,383)
+	txt(o+Vector2(50,461),"Изменения сбросят готовность обоих.",15,SOFT)
 	txt(o+Vector2(50,519),hint,15,CORAL if duel.error else MINT,383)
 	for i in RULES.size():
 		var key:String = RULES[i]
@@ -641,7 +655,7 @@ func _draw() -> void:
 	else:
 		var watch := page=="watch"
 		txt(o+Vector2(0,192),"Стать зрителем" if watch else "Войти в лобби",41)
-		txt(o+Vector2(0,247),"Наблюдай за игрой со свободной камерой." if watch else "Твоя роль в матче — снайпер.",17,SOFT)
+		txt(o+Vector2(0,247),"Наблюдай за игрой со свободной камерой." if watch else "Роль зависит от режима в лобби.",17,SOFT)
 		txt(o+Vector2(0,303),"IPv4 ведущего",16,GOLD)
 		button(0,"Подключиться")
 		button(1,"Назад")
@@ -652,7 +666,7 @@ func _draw() -> void:
 	if page=="home" and preload("res://src/archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.9.0",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.9.1",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)
