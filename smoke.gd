@@ -62,6 +62,7 @@ func interruptions() -> void:
 func start() -> void:
 	root.add_child(game)
 	game.start_training()
+	game.duel.local_tick(10)
 	game.set_process(false)
 	game.set_physics_process(false)
 	await physics_frame
@@ -117,6 +118,13 @@ func start() -> void:
 		player.velocity = Vector3.ZERO
 		for j in 160: game.advance(1.0/60,Vector2.ZERO,true)
 		expect(game.run.done[i],"task "+str(i))
+	expect(game.run.final_left<0,"first steps alone cannot win")
+	for id in [3,4,6,7,8,9,10]:
+		if id==4:
+			for press in 3:
+				game.run.update(.6,id,false)
+				game.run.update(.1,id,true)
+		else: game.run.update(3.1,id,true)
 	expect(game.run.final_left>19,"countdown")
 	game.pause_game(true)
 	var left:float = game.run.final_left
@@ -125,7 +133,7 @@ func start() -> void:
 	game.pause_game(false)
 	for i in 1220: game.advance(1.0/60,Vector2.ZERO,false)
 	expect(game.run.finished,"training finish")
-	expect(game.run.events.filter(func(e): return e.event=="task").size()==3,"events")
+	expect(game.run.events.filter(func(e): return e.event=="task").size()==10,"events")
 	var total := 0
 	var retries := 0
 	var active := 0

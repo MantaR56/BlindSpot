@@ -100,7 +100,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.4 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.5 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -427,6 +427,11 @@ func _input(e:InputEvent) -> void:
 		review.input(self,e)
 		get_viewport().set_input_as_handled()
 		return
+	if duel.interview>=0 and not end_screen() and not paused:
+		if scope and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F10:
+			duel.release_guest()
+		get_viewport().set_input_as_handled()
+		return
 	if scope and not paused and not end_screen() and scope.journal.handle(scope,e):
 		hud.queue_redraw()
 		get_viewport().set_input_as_handled()
@@ -551,12 +556,15 @@ func nearby_guest() -> Actor:
 			nearest = dist
 	return partner
 
+func objective_position(id:int) -> Vector2:
+	return house.targets[id] if id<6 else house.extra_targets[id-6]
+
 func mimic() -> void:
 	if viewer or run.cough_left>0 or pilot>0 or run.progress>0 or cover_time>0: return
 	party.leave()
 	if station>=0:
 		cover = Training.MASKS[station]
-		cover_facing = house.targets[station]-player.place
+		cover_facing = objective_position(station)-player.place
 	elif social>=0:
 		cover = SOCIAL[social][2]
 		cover_facing = SOCIAL[social][0]-player.place
@@ -575,7 +583,7 @@ func camera_tick(delta:float) -> void:
 		if not looking: orbit = lerpf(orbit,0,1.0-exp(-12*delta))
 	if scope:
 		scope.update(self,delta)
-		if viewer or practice: duel.send_aim(preload("res://aim.gd").point(self))
+		if viewer or practice: duel.send_aim(preload("res://aim.gd").point(self),camera.global_position)
 		if practice and end_screen() and not paused: pause_game(true)
 		return
 	var back := Vector3.BACK.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw+orbit)
@@ -607,8 +615,11 @@ func _physics_process(delta:float) -> void:
 		for a in people:
 			a.step(a.steer(house,people,delta),delta)
 		return
+	if screen=="training" and not paused and not end_screen():
+		duel.local_tick(delta)
+	if duel.interview>=0: return
 	if practice:
-		if not paused and not end_screen():
+		if not paused and not end_screen() and duel.warmup<=0:
 			practice.tick(self,delta)
 			duel.practice_tick(delta,run)
 			if end_screen() and not paused: pause_game(true)
@@ -620,7 +631,8 @@ func _physics_process(delta:float) -> void:
 	advance(delta,movement().rotated(-yaw),Input.is_physical_key_pressed(KEY_E))
 
 func advance(delta:float,dir:Vector2,held:bool) -> void:
-	if viewer or (scope and not practice) or (paused and not in_match()) or run.finished: return
+	if viewer or (scope and not practice) or (paused and not in_match()) or run.finished or duel.interview>=0: return
+	if duel.warmup>0: held = false
 	if pilot>0:
 		pilot-=delta
 		if pilot<=0 or dir!=Vector2.ZERO: set_pilot(false)
@@ -637,6 +649,10 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 			station = i
 	if player.place.distance_to(house.targets[3])<1.85: station = Training.WINDOW
 	if social==2: station = Training.PIANO
+	for j in house.extra_targets.size():
+		if player.place.distance_to(house.extra_targets[j])<1.65:
+			station = j+6
+			break
 	facing_window = practice.facing if practice else Vector2.UP.rotated(-yaw-orbit).dot(Vector2.DOWN)>.78 and absf(pitch)<.69
 	if dir!=Vector2.ZERO:
 		cover_time=0
@@ -667,7 +683,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 			d = a.steer(house,people,delta)
 		elif run.active>=0:
 			a.action = Training.ACTS[station]
-			a.turn(house.targets[station]-a.place,delta)
+			a.turn(objective_position(station)-a.place,delta)
 		elif cover_time>0:
 			a.action = cover
 			a.turn(cover_facing,delta)
@@ -701,6 +717,9 @@ func _process(delta:float) -> void:
 		return
 	network_tick(delta)
 	if screen=="front": return
+	if duel.interview>=0:
+		hud.queue_redraw()
+		return
 	if viewer and (stream.link or scope) and not end_screen(): viewer.animate(people,delta)
 	if screen!="waiting" and not end_screen() and (viewer or not paused): camera_tick(minf(delta,.1))
 	if not paused and not run.finished and bench>0:

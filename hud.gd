@@ -206,9 +206,17 @@ func _draw() -> void:
 	if sim.paused:
 		menu()
 		return
+	if sim.duel.interview>=0:
+		interview_panel()
+		return
+	if sim.duel.warmup>0 and (sim.in_match() or sim.screen=="training" and not sim.viewer):
+		var x := size.x*.5
+		draw_rect(Rect2(x-182,100,364,55),PANEL)
+		center(122,"ОСМОТР ОСОБНЯКА     /     %02d" % ceili(sim.duel.warmup),GOLD,16)
+		center(144,"Tab   План     ·     Задания и обвинения закрыты",MUTED,13)
 	sim.party.draw_speakers(self,sim)
 	if sim.in_match() and sim.duel.is_spy():
-		preload("res://aim.gd").draw(self,sim.camera,sim.duel.aim)
+		preload("res://aim.gd").draw(self,sim.camera,sim.duel.aim,sim.duel.origin)
 	if sim.in_match() or sim.practice:
 		var final:bool = sim.duel.final_phase
 		var timer := ceili(sim.duel.final_left if final else sim.duel.time_left)
@@ -234,18 +242,19 @@ func _draw() -> void:
 	draw_rect(Rect2(24,22,338,267),PANEL)
 	draw_rect(Rect2(24,22,3,267),GOLD)
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
-	line_at(236,53,"Цели    %d / %d" % [t.done.count(true),t.REQUIRED],MINT,16)
+	line_at(236,53,"Цели    %d / %d" % [t.completed_chains(),t.REQUIRED],MINT,16)
 	line_at(43,84,sim.player.room,LIGHT,18)
-	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.4",MUTED,13)
+	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.5",MUTED,13)
 	draw_line(Vector2(43,99),Vector2(342,99),Color("ffffff33"))
-	for i in t.JOBS.size():
-		var y:int = 123+i*28
+	for chain in t.CHAINS:
+		var i:int = t.step_for(chain)
+		var y:int = 123+chain*28
 		var tint := MINT if t.done[i] else GOLD
 		if sim.station==i:
 			draw_rect(Rect2(34,y-19,317,26),Color("f6c4771d"))
 		draw_circle(Vector2(52,y-5),9,tint,t.done[i],-1.0 if t.done[i] else 1.2,true)
-		line_at(48,y,str(i+1),PANEL if t.done[i] else tint,13)
-		line_at(70,y,t.JOBS[i],MUTED if t.done[i] else LIGHT,15)
+		line_at(48,y,str(chain+1),PANEL if t.done[i] else tint,13)
+		line_at(70,y,("✓ " if t.done[i] else ("2/2 " if i>=6 else "1/2 "))+t.JOBS[i],MUTED if t.done[i] else LIGHT,13)
 		var room:String = t.ROOMS[i]
 		line_at(342-font.get_string_size(room,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x,y,room,MUTED,13)
 	if sim.stream.listener.is_listening():
@@ -275,7 +284,9 @@ func _draw() -> void:
 		tip = [["","Говорите" if sim.player.action=="talk" else "Слушаете"],["C","Выйти из беседы"]]
 	elif i>=0:
 		tip = [["F",t.COVERS[i]]]
-		if not t.done[i] and t.final_left<0:
+		if i>=6 and not t.done[i-6]:
+			tip.append(["","Сначала  ·  "+t.JOBS[i-6]])
+		elif t.available(i) and t.final_left<0 and sim.duel.warmup<=0:
 			if i==t.PIANO: tip.append(["E","Три нажатия с паузами"])
 			elif i==t.WINDOW and not sim.facing_window: tip.append(["","Поверни камеру к окну"])
 			else: tip.append(["E","Удерживай   ·   "+t.JOBS[i]])
@@ -365,12 +376,12 @@ func results_menu() -> void:
 	var duel = sim.duel
 	var match_over:bool = sim.in_match()
 	var title := "Тренировка завершена"
-	var detail := "3 из 6 заданий    ·    %.1f с    ·    Срывов   %d" % [sim.run.elapsed,sim.run.failures]
+	var detail := "5 из 6 цепочек    ·    %.1f с    ·    Срывов   %d" % [sim.run.elapsed,sim.run.failures]
 	var badge := "О С О Б Н Я К     /     И Т О Г И"
 	if sim.practice:
 		badge = "Т Р Е Н И Р О В К А    /    С Н А Й П Е Р"
 		title = "Победа" if duel.winner=="sniper" else "Шпион скрылся"
-		detail = "%s    ·    Шпион № %02d    ·    Задания %d / 3" % [duel.reason,sim.scope.number(0),sim.run.done.count(true)]
+		detail = "%s    ·    Шпион № %02d    ·    Цепочки %d / 5" % [duel.reason,sim.scope.number(0),sim.run.completed_chains()]
 	elif match_over:
 		var won:bool = (duel.winner=="spy")==duel.is_spy()
 		title = "Победил шпион" if duel.winner=="spy" else "Победил снайпер"
@@ -391,10 +402,10 @@ func results_menu() -> void:
 	if sim.practice:
 		var trail := PackedStringArray()
 		for event in sim.run.events:
-			if event.event=="task":
+			if event.event=="task" and sim.run.JOBS.find(event.value)>=6:
 				var room = sim.run.ROOMS[sim.run.JOBS.find(event.value)]
 				trail.append("%02d:%02d  %s" % [event.ms/60000,(event.ms/1000)%60,room])
-		center(c.y+15,"    →    ".join(trail) if trail.size() else "Шпион не успел выполнить ни одного задания",MINT,14)
+		center(c.y+15,"   ·   ".join(trail.slice(-3)) if trail.size() else "Шпион не успел выполнить ни одного задания",MINT,14)
 	if match_over and not duel.connected:
 		center(c.y+123,"Второй игрок вышел",MUTED,15)
 		selection = 0
@@ -478,7 +489,7 @@ func menu() -> void:
 		hints = [[k.pair(0),"Вдоль фасада"],[k.pair(2),"Приблизить / отдалить"],[k.label(4),"Ускориться"],[k.label(5),"Отметить гостя"],[k.label(6),"Вне подозрений"],[k.label(7),"Удерживать для обвинения"],[k.label(8),"Очистить отметки"],[k.label(9),"Взгляд прямо"]]
 		note = ["Удерживай прицел на одном персонаже.","Следи за жестами и слушай звуки."]
 	elif sim.in_match():
-		note = ["Выбери 3 из 6 целей и продержись 20 с.","Срыв задания выдаст тебя кашлем."]
+		note = ["Заверши 5 из 6 цепочек и продержись 20 с.","Срыв задания выдаст тебя кашлем."]
 	elif view or join:
 		hints = [["WASD","Полёт камеры"],["Q  /  E","Ниже  /  выше"],["Shift","Ускорение"],["Мышь  /  колесо","Поворот  /  зум"],["Пробел","Слежение  /  полёт"],["C  /  V","Смена персонажа"],["H","Скрыть интерфейс"],["Esc","Меню зрителя"]]
 		note = ["Ведущий открывает трансляцию по F6.","Вход в эфир завершит твою тренировку."] if join else ["Зритель не управляет персонажами.","Задания шпиона скрыты."]
@@ -494,3 +505,28 @@ func menu() -> void:
 
 func plan() -> void:
 	preload("res://floor_plan.gd").draw(self,sim)
+
+func interview_panel() -> void:
+	var d = sim.duel
+	var c := size*.5
+	var guest:int = sim.scope.number(d.interview) if sim.scope else d.interview+1
+	draw_rect(Rect2(Vector2.ZERO,size),Color("050c1b99"))
+	var box := Rect2(c-Vector2(295,147),Vector2(590,294))
+	draw_rect(box,PANEL)
+	draw_rect(box.grow(-8),Color("ceaa705c"),false,1)
+	center(c.y-102,"Д О П Р О С    /    ОСТАЛОСЬ ВЫЗОВОВ   %d" % d.calls_left,GOLD,14)
+	center(c.y-57,"Гость № %02d" % guest,LIGHT,28)
+	center(c.y-20,"Время матча остановлено    ·    %02d с" % ceili(d.interview_left),MINT,16)
+	draw_rect(Rect2(c.x-235,c.y,470,3),Color("334253"))
+	draw_rect(Rect2(c.x-235,c.y,470*d.interview_left/d.INTERVIEW_SECONDS,3),GOLD)
+	if sim.scope:
+		var y := 30
+		for entry in sim.scope.journal.entries:
+			if entry[1]!=d.interview: continue
+			center(c.y+y,sim.review.stamp(entry[0])+"    "+entry[2]+"    /    "+entry[3],LIGHT,15)
+			y+=23
+			if y>80: break
+		if y==30: center(c.y+52,"Наблюдений за этим гостем пока нет",MUTED,15)
+		center(c.y+119,"F10    Отпустить гостя",GOLD,17)
+	else:
+		center(c.y+56,"Снайпер изучает свои наблюдения",MUTED,17)

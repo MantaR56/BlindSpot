@@ -34,6 +34,9 @@ func apply_traces(mask:int) -> void:
 
 var tables := [Vector2(0,-3),Vector2(-10,-5.5),Vector2(10,5.5)]
 var targets := tables + [Vector2(0,16.75),Vector2(9.5,16.3),Vector2(-9.5,14.32)]
+# Paired pedestals in other rooms. Path endpoints stay off the solid bases.
+var extra_targets: Array[Vector2] = [Vector2(-11.8,11.3),Vector2(12,11.3),Vector2(-9,6.1),Vector2(10.5,-1.7),Vector2(0,6.9),Vector2(-3,10.7)]
+var extra_approaches: Array[Vector2] = [Vector2(-11.5,12.5),Vector2(11.5,12.5),Vector2(-8,5.5),Vector2(10.5,-.5),Vector2(0,5.5),Vector2(-2,11)]
 var circles: Array[Vector2] = []
 var occupied_hubs := {}
 var resident := 0
@@ -337,13 +340,15 @@ func setup() -> void:
 	exhibit.material_override = gold
 	add_child(exhibit)
 	for i in 7:
-		trace_group = -2 if i in [2,3,4] else 0
+		trace_group = 0
 		var bottle := Vector3(-11+i*.32,1.175,-5.5)
 		var hue:String = ["115553","971f3d","222839","a7572f"][i%4]
 		var height := .263+.034*(i%3)
 		DECOR.drum(self,bottle+Vector3.UP*(height*.5),.155,height,hue)
+		if i==3: trace_group = -2
 		DECOR.drum(self,bottle+Vector3.UP*.135,.157,.117,CREAM)
 		DECOR.drum(self,bottle+Vector3.UP*.111,.16,.022,BRASS)
+		trace_group = 0
 		instance(bottle+Vector3.UP*(height+.04),Vector3(.155,.08,.155),hue,Basis(Vector3.RIGHT,PI),"vase")
 		DECOR.drum(self,bottle+Vector3.UP*(height+.13),.06,.124,hue)
 		DECOR.drum(self,bottle+Vector3.UP*(height+.193),.077,.046,BRASS)
@@ -352,14 +357,15 @@ func setup() -> void:
 	box(Vector3(9.67,1.194,5.51),Vector3(.79,.055,.59),WALNUT,-.065)
 	box(Vector3(9.67,1.226,5.51),Vector3(.704,.01,.518),CREAM,-.065)
 	trace_group = 3
-	DECOR.drum(self,Vector3(9.67,1.244,5.51),.21,.021,"ac1630")
-	DECOR.drum(self,Vector3(9.67,1.257,5.51),.093,.008,BRASS)
-	trace_group = -3
-	for i in 9:
+	DECOR.drum(self,Vector3(9.67,1.377,5.51),.21,.021,"ac1630")
+	DECOR.drum(self,Vector3(9.67,1.39,5.51),.093,.008,BRASS)
+	trace_group = 0
+	for i in 8:
+		if i==3: trace_group = -3
 		var angle := sin(i*1.7)*.105
-		var pos := Vector3(9.67,1.26+i*.064,5.51)
-		box(pos,Vector3(.767,.057,.562),CREAM,angle)
-		box(pos+Vector3.UP*.03,Vector3(.796,.009,.586),WALNUT if i%3 else "ac3043",angle)
+		var pos := Vector3(9.67,1.251+i*.046,5.51)
+		box(pos,Vector3(.767,.039,.562),CREAM,angle)
+		box(pos+Vector3.UP*.021,Vector3(.796,.009,.586),WALNUT if i%3 else "ac3043",angle)
 	trace_group = 0
 	for p in [Vector2(-3,4),Vector2(3,4),Vector2(-3,-3),Vector2(3,-3),Vector2(-3,0),Vector2(3,0),Vector2(-10,4),Vector2(-9,-1),Vector2(10,1)]:
 		salon(p.x,p.y)

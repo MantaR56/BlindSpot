@@ -39,6 +39,10 @@ func test() -> void:
 	var layers:int = cam.cull_mask
 	game.controls.keys = game.controls.DEFAULTS.duplicate()
 	s.setup(game)
+	var laser = preload("res://aim.gd")
+	var beam = laser.projected(cam,game.hud.size,cam.to_global(Vector3(-20,0,-1)),cam.to_global(Vector3(20,0,-1)))
+	expect(beam.size()==2 and beam[0].x<1 and beam[1].x>game.hud.size.x-1,"laser clips to viewport preserving direction")
+	expect(laser.projected(cam,game.hud.size,cam.to_global(Vector3(0,0,1)),cam.to_global(Vector3(1,0,2))).is_empty(),"beam behind camera")
 	var start:Vector3 = cam.position
 	var direction:Vector3 = cam.basis.z
 	for step in 512:
@@ -63,11 +67,31 @@ func test() -> void:
 		actor.action = "sit" if target.y<1 else "idle"
 		cam.look_at(target)
 		expect(s.pick(game)==0,"visible station "+str(target))
+	# Place the guest just outside the original radius. Only a mark can snap.
+	s.track = 3
+	s.recenter(game)
+	actor.position = Vector3(-1,0,-1.7)
+	actor.action = "idle"
+	cam.look_at(actor.position+Vector3.UP)
+	actor.position += cam.global_basis.x*.24
+	expect(s.pick(game)==-1 and s.pick(game,true)==0,"near miss for distant guest")
+	click(MOUSE_BUTTON_LEFT)
+	expect(s.marks.has(0),"near miss can mark")
+	click(MOUSE_BUTTON_RIGHT)
+	expect(s.cleared.has(0),"near miss can lowlight")
+	s.marks.clear()
+	s.cleared.clear()
+	s.journal.entries.clear()
 	s.track = 0
 	s.recenter(game)
 	actor.position = Vector3(-2,0,-4)
 	actor.action = "idle"
 	cam.look_at(actor.position+Vector3.UP)
+	game.duel.warmup = 10
+	s.tick(game,.1,true)
+	expect(s.accusing<0 and s.elapsed==0,"warm-up prevents accusation")
+	game.duel.warmup = 0
+	s.journal.focus = -1
 	actor.action = "swap"
 	s.tick(game,.20,false)
 	expect(s.journal.entries.is_empty(),"quick pass is not a sighting")

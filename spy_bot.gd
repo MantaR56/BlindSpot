@@ -23,7 +23,7 @@ var walk_time := 0.0
 
 func setup(game) -> void:
 	rng.seed = game.seed_value + 41383
-	for i in Training.JOBS.size():
+	for i in Training.CHAINS:
 		jobs.insert(rng.randi_range(0,jobs.size()),i)
 	blend_in(game)
 
@@ -33,7 +33,7 @@ func blend_in(game) -> void:
 
 func plan(game) -> void:
 	job = jobs.pop_front()
-	var choices:Array = [game.house.chairs[1-game.house.resident]-Vector2(0,1.32)] if job==Training.TABLE else APPROACHES[job]
+	var choices:Array = [game.house.extra_approaches[job-6]] if job>=6 else  [game.house.chairs[1-game.house.resident]-Vector2(0,1.32)] if job==Training.TABLE else APPROACHES[job]
 	var destination:Vector2 = choices[rng.randi_range(0,choices.size()-1)]
 	path = game.house.route(game.player.place,destination,true)
 	if job==Training.TABLE and not path.is_empty(): path.append(destination+Vector2(0,.5))
@@ -79,6 +79,7 @@ func tick(game,dt:float) -> void:
 			if spy.chair>=0:
 				game.advance(dt,Vector2.ZERO,false)
 				return
+		if job<6: jobs.insert(rng.randi_range(0,mini(2,jobs.size())),job+6)
 		job = -1
 		blend_in(game)
 	if run.final_left>=0 and game.pilot<=0: blend_in(game)
@@ -99,7 +100,7 @@ func tick(game,dt:float) -> void:
 	wait -= dt
 	next_tap -= dt
 	if wait>0:
-		spy.turn(game.house.targets[job]-spy.place,dt)
+		spy.turn(game.objective_position(job)-spy.place,dt)
 		game.advance(dt,Vector2.ZERO,false)
 		return
 	var hold := job!=Training.PIANO or next_tap<=0

@@ -71,7 +71,7 @@ func apply_frame(game,r) -> void:
 	var q:PackedByteArray = r.poses[j]
 	dot = r.aims[i]
 	if dot.is_finite() and r.aims[j].is_finite(): dot = dot.lerp(r.aims[j],w)
-	game.house.apply_traces(p[10])
+	game.house.apply_traces(p.decode_u16(10))
 	var jump:bool = r.cursor<previous or r.cursor-previous>.2
 	for k in game.people.size():
 		var a = game.people[k]

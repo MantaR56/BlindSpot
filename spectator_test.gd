@@ -25,6 +25,7 @@ func start() -> void:
 	for game in [host,watcher]:
 		root.add_child(game)
 		game.start_training()
+		game.duel.local_tick(10)
 		game.set_process(false)
 		game.set_physics_process(false)
 	await physics_frame

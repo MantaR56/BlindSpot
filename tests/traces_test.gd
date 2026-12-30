@@ -17,7 +17,7 @@ func check_scene(scene,mask:int,label:String) -> void:
 	var house = scene.house
 	expect(house.trace_mask==mask,label+" mask")
 	expect((house.exhibit.rotation.z<0)==bool(mask&1),label+" ring")
-	for id in range(2,7):
+	for id in range(2,13):
 		for key in [id,-id]:
 			var group:Array = house.trace_groups.get(key,[])
 			expect(not group.is_empty(),label+" missing group "+str(key))
@@ -29,8 +29,9 @@ func tick(frames:int,held:=false) -> void:
 	for i in frames: game.advance(1.0/60,Vector2.ZERO,held)
 
 func perform(id:int,mask:int) -> void:
-	var p:Vector2 = game.house.targets[id]
-	if id<3: p.y+=1.29
+	var p:Vector2 = game.objective_position(id)
+	if id>=6: p = game.house.extra_approaches[id-6]
+	elif id<3: p.y+=1.29
 	elif id==3:
 		p.y = 15.77
 		game.yaw = PI
@@ -74,6 +75,11 @@ func test() -> void:
 	replica.viewer = replica.Viewer.new()
 	for first in [0,3]:
 		game.start_training()
+		game.player.position = Vector3(0,0,-1.7)
+		tick(180,true)
+		expect(game.run.active<0 and game.house.trace_mask==0,"preview blocks tasks")
+		game.duel.local_tick(10)
+		expect(not game.run.update(3,6,true),"locked step")
 		game.stream.order = range(game.people.size())
 		await physics_frame
 		check_scene(game,0,"new round")
@@ -83,6 +89,10 @@ func test() -> void:
 		for id in range(first,first+3):
 			perform(id,mask)
 			mask |= 1<<id
+			if id==5: game.chair_action()
+			perform(id+6,mask)
+			mask |= 1<<(id+6)
+		expect(game.run.completed_chains()==3 and game.run.final_left<0,"three chains no longer enough")
 		tick(20)
 		game.run.finished = true
 		var review = game.review

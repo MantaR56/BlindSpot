@@ -146,7 +146,6 @@ static func lounge(h) -> void:
 	h.solid(table+Vector3.UP*.365,Vector3(1.24,.73,1.24))
 	for row in [[.08,.82,.09,h.BRASS],[.36,.181,.67,h.BRASS],[.65,1.21,.055,h.BRASS],[.68,1.25,.1,"stone"]]:
 		drum(h,table+Vector3.UP*row[0],row[1],row[2],row[3])
-	h.trace_group = -6
 	for j in 3:
 		drum(h,table+Vector3(.19*j-.17,.812,.05*(j%2)),.119,.174,h.GLOW,"vase")
 	h.trace_group = 0

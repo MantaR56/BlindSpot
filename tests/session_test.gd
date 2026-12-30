@@ -73,6 +73,14 @@ func test() -> void:
 	if not sniper.viewer: quit(1); return
 	expect(spy.player!=null and sniper.player==null and not spy.stream.listener.is_listening(),"roles and closed audience")
 	expect(spy.people.size()==sniper.people.size() and sniper.duel.spy_index==-1,"private role")
+	expect(spy.duel.warmup>0 and sniper.duel.warmup>0,"shared preview")
+	spy.duel.local_tick(10)
+	await tick()
+	sniper.duel.call_guest(1)
+	await tick()
+	expect(spy.duel.interview==1 and sniper.duel.interview==1,"shared interview")
+	sniper.duel.release_guest()
+	await tick()
 	var started:float = spy.run.elapsed
 	spy.pause_game(true)
 	spy._physics_process(.1)
@@ -130,6 +138,7 @@ func test() -> void:
 	expect(sniper.duel.aim.is_finite(),"aim after swap")
 	spy.review.note(-1,"Сброс всех меток")
 	sniper.review.note(0,"Заметить сигнал")
+	sniper.duel.local_tick(10)
 	sniper.run.final_left = .45
 	await tick()
 	expect(spy.duel.final_phase,"last seconds shown")

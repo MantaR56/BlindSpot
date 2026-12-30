@@ -1,23 +1,24 @@
 extends RefCounted
 
-const JOBS := ["Подменить кольцо","Оставить жучок","Забрать досье","Заметить сигнал","Сверить шифр","Передать записку"]
-const ROOMS := ["Галерея","Бар","Библиотека","Зимний сад","Музыкальный зал","Салон"]
-const COVERS := ["Осмотреть","Взять бокал","Изучить бумаги","Полюбоваться видом","Посмотреть ноты","Почитать меню"]
-const ACTS := ["swap","bug","file","look","score","sit_note"]
-const MASKS := ["inspect","drink","read","look","read","sit_read"]
+const JOBS := ["Подменить кольцо","Оставить жучок","Забрать досье","Заметить сигнал","Сверить шифр","Передать записку","Заменить копию","Настроить радио","Спрятать досье","Ответить лампой","Выставить код","Забрать ответ"]
+const ROOMS := ["Галерея","Бар","Библиотека","Зимний сад","Музыкальный зал","Салон","Салон","Музыкальный зал","Бар","Библиотека","Галерея","Зимний сад"]
+const COVERS := ["Осмотреть","Взять бокал","Изучить бумаги","Полюбоваться видом","Посмотреть ноты","Почитать меню","Осмотреть","Слушать","Проверить замок","Осмотреть","Осмотреть","Читать почту"]
+const ACTS := ["swap","bug","file","look","score","sit_note","swap","inspect","file","inspect","score","read"]
+const MASKS := ["inspect","drink","read","look","read","sit_read","inspect","inspect","read","inspect","inspect","read"]
 const WINDOW := 3
 const PIANO := 4
 const TABLE := 5
-const REQUIRED := 3
+const REQUIRED := 5
+const CHAINS := 6
 const DURATION := 2.4
-const TIMES := [2.4,2.1,2.55,3.0,3.0,2.65]
+const TIMES := [2.4,2.1,2.55,3.0,3.0,2.65,2.6,2.4,2.8,2.2,2.6,2.4]
 const RECOVERY := 1.25
 const GAP := .42
 const DEADLINE := 2.4
 var cough_left := 0.0
 var failures := 0
 var release_required := false
-var done := [false,false,false,false,false,false]
+var done := [false,false,false,false,false,false,false,false,false,false,false,false]
 var elapsed := 0.0
 var final_left := -1.0
 var finished := false
@@ -29,6 +30,15 @@ var last_press := -1.0
 var was_held := false
 var completed := -1
 var reward_left := 0.0
+
+func completed_chains() -> int:
+	return done.slice(CHAINS).count(true)
+
+func step_for(chain:int) -> int:
+	return chain+CHAINS if done[chain] else chain
+
+func available(id:int) -> bool:
+	return id>=0 and id<done.size() and not done[id] and (id<CHAINS or done[id-CHAINS])
 
 func record(pid:int,kind:String,detail:String) -> void:
 	serial+=1
@@ -58,7 +68,7 @@ func update(delta:float, station:int, held:bool, allowed := true) -> bool:
 		active = -1
 		progress = 0.0
 		return false
-	if cough_left>0 or release_required or not allowed or not held or station<0 or done[station]:
+	if cough_left>0 or release_required or not allowed or not held or not available(station):
 		return false
 	if station==PIANO:
 		if not pressed or elapsed-last_press<GAP: return false
@@ -74,5 +84,5 @@ func update(delta:float, station:int, held:bool, allowed := true) -> bool:
 	active = -1
 	completed = station
 	reward_left = 1.65
-	if done.count(true)==REQUIRED: final_left = 20.0
+	if completed_chains()==REQUIRED: final_left = 20.0
 	return true

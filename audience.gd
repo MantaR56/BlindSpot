@@ -3,8 +3,8 @@ extends RefCounted
 # One-way protocol. No RPC, commands, scene paths or Variant deserialization.
 const PORT := 28731
 const LIMIT := 8
-const MAGIC := 0x34565342 # BSV4
-const HEADER := 11
+const MAGIC := 0x35565342 # BSV5
+const HEADER := 12
 const ROW := 14
 const RATE := 1.0/20.0
 const ACTS := ["idle","walk","listen","talk","drink","inspect","cough","swap","bug","file","look","score","read","watch","wave","sit","sit_talk","sit_listen","sit_note","sit_read","sit_cough"]
@@ -64,7 +64,7 @@ func snapshot(game) -> PackedByteArray:
 	# Send one global voice rule. Do not send a spy-specific gender flag.
 	data[5] |= game.duel.config.cough<<3
 	data.encode_u32(6,roundi(game.run.elapsed*1000))
-	data[10] = game.house.trace_mask
+	data.encode_u16(10,game.house.trace_mask)
 	var off := HEADER
 	for index in order:
 		var actor = game.people[index]
@@ -136,7 +136,7 @@ func poll(dt:float) -> PackedByteArray:
 		if read[0]!=OK: return fail("Связь прервана")
 		buffer.append_array(read[1])
 	while buffer.size()>=HEADER:
-		if buffer.decode_u32(0)!=MAGIC or buffer[4]<9 or buffer[4]>61 or buffer[10]>63:
+		if buffer.decode_u32(0)!=MAGIC or buffer[4]<9 or buffer[4]>61 or buffer.decode_u16(10)>4095:
 			return fail("Несовместимая трансляция")
 		var length := HEADER+buffer[4]*ROW
 		if buffer.size()<length: break

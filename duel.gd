@@ -4,9 +4,9 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://audience.gd")
 const PORT := 28732
-const MAGIC := 0x36445342 # BSD6
+const MAGIC := 0x37445342 # BSD7
 const HEADER := 7
-const STATE_BYTES := 64
+const STATE_BYTES := 70
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 49152
 const TIMEOUT := 8.0
@@ -16,7 +16,7 @@ const LOW := [8,1,1,0,0]
 const HIGH := [60,30,5,1,2]
 const PHASES := ["lobby","playing","result"]
 const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
-enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE }
+enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST }
 
 var phase := "idle"
 var is_host := false
@@ -38,6 +38,14 @@ var winner := ""
 var reason := ""
 var spy_index := -1
 var last_miss := -1
+const PREVIEW := 10.0
+const INTERVIEW_SECONDS := 30.0
+const CALLS := 2
+var warmup := PREVIEW
+var interview := -1
+var interview_left := 0.0
+var calls_left := CALLS
+var origin := Vector3.INF
 var aim := Vector3.INF
 var _aim_delay := 0.0
 
@@ -111,6 +119,11 @@ func _log_page(data:PackedByteArray) -> bool:
 	return true
 
 func _clear_match() -> void:
+	warmup = PREVIEW
+	interview = -1
+	interview_left = 0.0
+	calls_left = CALLS
+	origin = Vector3.INF
 	remote_notes.clear()
 	notes_sent = false
 	notes_done = false
@@ -225,13 +238,46 @@ func _check_ready() -> void:
 func start_practice(count:int) -> void:
 	phase = "practice"
 	config.npc = count
-	config.minutes = 5
+	config.minutes = DEFAULTS.minutes
 	attempts_left = config.attempts
 	time_left = config.minutes*60.0
 	spy_index = 0
 
+func local_tick(dt:float) -> void:
+	if warmup>0:
+		warmup = maxf(0,warmup-dt)
+	elif interview>=0:
+		interview_left = maxf(0,interview_left-dt)
+		if interview_left<=0: interview = -1
+
+func call_guest(index:int) -> void:
+	if warmup>0 or interview>=0 or calls_left<=0 or index<0 or index>config.npc: return
+	if phase=="practice":
+		_begin_interview(index)
+	elif phase=="playing" and not is_spy():
+		_command(CALL_GUEST,index,calls_left)
+
+func release_guest() -> void:
+	if interview<0: return
+	if phase=="practice":
+		_end_interview()
+	elif phase=="playing" and not is_spy():
+		_command(RELEASE_GUEST,interview,calls_left)
+
+func _begin_interview(index:int) -> void:
+	if warmup>0 or interview>=0 or calls_left<=0 or index>config.npc or spy_index<0: return
+	calls_left -= 1
+	interview = index
+	interview_left = INTERVIEW_SECONDS
+	_state()
+
+func _end_interview() -> void:
+	interview = -1
+	interview_left = 0.0
+	_state()
+
 func practice_tick(dt:float,run) -> void:
-	if phase!="practice": return
+	if phase!="practice" or warmup>0 or interview>=0: return
 	final_phase = run.final_left>=0
 	final_left = run.final_left
 	if run.finished:
@@ -241,6 +287,7 @@ func practice_tick(dt:float,run) -> void:
 		if time_left<=0: _finish(2)
 
 func accuse(index:int) -> void:
+	if warmup>0 or interview>=0: return
 	if phase=="practice" and index>=0 and index<=config.npc:
 		_judge(index)
 		return
@@ -249,7 +296,7 @@ func accuse(index:int) -> void:
 	_command(ACCUSE,index,attempts_left)
 
 func _judge(index:int) -> void:
-	if spy_index<0 or index>config.npc: return
+	if warmup>0 or interview>=0 or spy_index<0 or index>config.npc: return
 	if index==spy_index:
 		_finish(1)
 		return
@@ -317,11 +364,11 @@ func publish(snapshot:PackedByteArray,index:int,final:bool,spy_finished:bool,fin
 		_fail("Изменился состав участников матча")
 		return
 	spy_index = index
-	if final:
+	if final and warmup<=0 and interview<0:
 		if final_seconds>=0: final_left = final_seconds
 		elif not final_phase: final_left = 20.0
 		final_phase = true
-	if spy_finished:
+	if spy_finished and warmup<=0 and interview<0:
 		_finish(4,snapshot)
 	elif _frame_delay<=0:
 		_state(snapshot)
@@ -363,6 +410,10 @@ func _state(snapshot := PackedByteArray()) -> void:
 	for i in stats.size():
 		for player in 2: data.encode_u32(28+i*8+player*4,stats[i][player])
 	data.encode_u32(60,roundi(elapsed*1000))
+	data.encode_u16(64,ceili(warmup*1000))
+	data[66] = interview+1
+	data[67] = calls_left
+	data.encode_u16(68,ceili(interview_left*1000))
 	data.append_array(snapshot)
 	_send(STATE,data)
 
@@ -386,10 +437,13 @@ func _apply(data:PackedByteArray) -> bool:
 			for i in KEYS.size():
 				if data[8+i]!=config[KEYS[i]]: return false
 	var count := data[8]+1
+	if data.decode_u16(64)>PREVIEW*1000 or data[66]>count or data[67]>CALLS or data.decode_u16(68)>INTERVIEW_SECONDS*1000: return false
+	if (data[66]>0)!=(data.decode_u16(68)>0): return false
+	if data[66]>0 and (incoming!="playing" or data.decode_u16(64)>0 or data[67]==CALLS): return false
 	if data[16]>count or data[18]>count or data[15]>data[10]: return false
 	if data.size()>STATE_BYTES:
 		if data.size()!=STATE_BYTES+Audience.HEADER+count*Audience.ROW: return false
-		if data.decode_u32(STATE_BYTES)!=Audience.MAGIC or data[STATE_BYTES+4]!=count or data[STATE_BYTES+10]>63: return false
+		if data.decode_u32(STATE_BYTES)!=Audience.MAGIC or data[STATE_BYTES+4]!=count or data.decode_u16(STATE_BYTES+10)>4095: return false
 		for off in range(STATE_BYTES+Audience.HEADER,data.size(),Audience.ROW):
 			if data[off+9]>=Audience.ACTS.size() or data[off+10]>=Audience.ROLES.size(): return false
 		_latest = data.slice(STATE_BYTES)
@@ -398,6 +452,10 @@ func _apply(data:PackedByteArray) -> bool:
 	for i in stats.size():
 		for player in 2: stats[i][player] = data.decode_u32(28+i*8+player*4)
 	elapsed = data.decode_u32(60)*.001
+	warmup = data.decode_u16(64)*.001
+	interview = data[66]-1
+	calls_left = data[67]
+	interview_left = data.decode_u16(68)*.001
 	revision = data.decode_u32(0)
 	round_id = data.decode_u32(4)
 	for i in KEYS.size(): config[KEYS[i]] = data[8+i]
@@ -421,30 +479,37 @@ func _apply(data:PackedByteArray) -> bool:
 	return true
 
 # Centimetre coordinates only. Keep the sniper's marks and target ID private.
-func send_aim(point:Vector3) -> void:
+func send_aim(point:Vector3,source:=Vector3.ZERO) -> void:
+	if not source.is_finite() or source.length_squared()>6400: return
 	if not point.is_finite() or point.length_squared()>6400: return
 	if phase=="practice":
+		origin = source
 		aim = point
 		return
 	if phase!="playing" or is_spy() or not connected: return
+	origin = source
 	aim = point
 	if _aim_delay>0: return
 	_aim_delay = fmod(_aim_delay,Audience.RATE)+Audience.RATE
 	var data := PackedByteArray()
-	data.resize(14)
+	data.resize(20)
 	data.encode_u32(0,revision)
 	data.encode_u32(4,round_id)
 	for axis in 3: data.encode_s16(8+axis*2,roundi(point[axis]*100))
+	for axis in 3: data.encode_s16(14+axis*2,roundi(source[axis]*100))
 	_send(AIM,data)
 
 func _receive(kind:int,data:PackedByteArray) -> bool:
 	if kind==AIM:
-		if not connected or data.size()!=14: return false
+		if not connected or data.size()!=20: return false
 		if phase!="playing" or not is_spy(): return true
 		if data.decode_u32(0)!=revision or data.decode_u32(4)!=round_id: return true
 		var point := Vector3.ZERO
 		for axis in 3: point[axis] = data.decode_s16(8+axis*2)*.01
-		if point.length_squared()>6400: return false
+		var source := Vector3.ZERO
+		for axis in 3: source[axis] = data.decode_s16(14+axis*2)*.01
+		if point.length_squared()>6400 or source.length_squared()>6400: return false
+		origin = source
 		aim = point
 		return true
 	if kind==LOG_PAGE: return _log_page(data)
@@ -460,7 +525,7 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 		error = ""
 		_state()
 		return true
-	if kind<RULE or kind>RETURN_VOTE or data.size()!=10: return false
+	if kind<RULE or kind>RELEASE_GUEST or data.size()!=10: return false
 	if data.decode_u32(0)!=revision or data.decode_u32(4)!=round_id: return true
 	if kind in [RULE,READY]:
 		if not is_host or phase!="lobby": return true
@@ -472,6 +537,10 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 			if phase=="lobby" and data[8]<=1:
 				guest_ready = data[8]==1
 				_check_ready()
+		CALL_GUEST:
+			if phase=="playing" and data[9]==calls_left: _begin_interview(data[8])
+		RELEASE_GUEST:
+			if phase=="playing" and data[8]==interview and data[9]==calls_left: _end_interview()
 		ACCUSE:
 			if phase=="playing" and data[9]==attempts_left: _judge(data[8])
 		REMATCH: rematch()
@@ -541,12 +610,16 @@ func tick(dt:float) -> void:
 		return
 	if not _peer: return
 	if is_spy() and phase=="playing" and spy_index>=0:
-		elapsed += dt
 		_frame_delay -= dt
-		if final_phase: final_left = maxf(0,final_left-dt)
+		if warmup>0 or interview>=0:
+			local_tick(dt)
+			if warmup<=0 and interview<0: _state()
 		else:
-			time_left = maxf(0,time_left-dt)
-			if time_left<=0: _finish(2)
+			elapsed += dt
+			if final_phase: final_left = maxf(0,final_left-dt)
+			else:
+				time_left = maxf(0,time_left-dt)
+				if time_left<=0: _finish(2)
 	_heartbeat += dt
 	if connected and _heartbeat>=1.0: _send(HEARTBEAT)
 	if _out.is_empty(): return

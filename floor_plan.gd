@@ -274,8 +274,8 @@ func sight(p:Vector2,angle:float,span:float,overview:=false) -> void:
 
 func spy_sheet(game) -> void:
 	var state = game.run
-	title("Задания на выбор")
-	text(955,132,"%d / %d" % [state.done.count(true),state.REQUIRED],18,MINT,65,HORIZONTAL_ALIGNMENT_RIGHT)
+	title("Цепочки заданий")
+	text(955,132,"%d / %d" % [state.completed_chains(),state.REQUIRED],18,MINT,65,HORIZONTAL_ALIGNMENT_RIGHT)
 	for center:Vector2 in game.party.active.keys():
 		conversation(O+center*PX,13 if center==game.house.targets[5] else 16)
 	var here:Vector2 = O+game.player.place*PX
@@ -284,23 +284,24 @@ func spy_sheet(game) -> void:
 	var shifts := [Vector2(30,0),Vector2(0,32),Vector2(0,-32),Vector2(58,-34),Vector2(-47,-17),Vector2(-49,-14)]
 	for i in game.house.targets.size():
 		var y:int = 178+i*59
-		var point:Vector2 = O+game.house.targets[i]*PX
-		var pos:Vector2 = point+shifts[i]
-		var done:bool = state.done[i]
+		var step:int = state.step_for(i)
+		var point:Vector2 = O+game.objective_position(step)*PX
+		var pos:Vector2 = point+(shifts[i] if step<6 else Vector2(30 if point.x<330 else -30,-18))
+		var done:bool = state.done[step]
 		var tone := MINT if done else GOLD
 		if pos.distance_to(here)<32:
 			pos = point+Vector2(45 if here.x<point.x else -45,-17)
-		var occupied:bool = game.party.active.has(game.house.targets[i])
+		var occupied:bool = game.party.active.has(game.objective_position(step))
 		var anchor := point.direction_to(pos)*15 if occupied else Vector2.ZERO
 		line(point+anchor,pos,tone,1.5)
 		if not occupied: diamond(point,4,tone)
-		if not done and game.station==i:
+		if not done and game.station==step:
 			ring(pos,17,IVORY,1.4)
 			canvas.draw_rect(Rect2(SIDE+4,y-22,334,53),Color("204047"))
 		badge(pos,i,tone,done)
 		badge(Vector2(SIDE+21,y+1),i,tone,done)
-		text(SIDE+49,y,state.JOBS[i],17,MUTED if done else IVORY)
-		text(SIDE+49,y+19,state.ROOMS[i],13,MINT if done else MUTED)
+		text(SIDE+49,y,state.JOBS[step],17,MUTED if done else IVORY)
+		text(SIDE+49,y+19,("2/2   " if step>=6 else "1/2   ")+state.ROOMS[step],13,MINT if done else MUTED)
 		line(Vector2(SIDE+6,y+33),Vector2(1019,y+33),FINE)
 	player(here,angle)
 	player(Vector2(SIDE+20,555),-.35)

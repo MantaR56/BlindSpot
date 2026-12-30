@@ -85,7 +85,7 @@ func move(game,along:float,rise:float) -> void:
 
 func update(game,dt:float) -> void:
 	var plan := Input.is_physical_key_pressed(KEY_TAB)
-	if not game.paused and not plan and not journal.opened:
+	if not game.paused and not plan and not journal.opened and game.duel.interview<0:
 		var keys = game.controls
 		var dx := int(keys.down(1))-int(keys.down(0))
 		var zoom := int(keys.down(2))-int(keys.down(3))
@@ -114,13 +114,22 @@ func cancel() -> void:
 	released = false
 
 func handle(game,e:InputEvent) -> void:
-	if Input.is_physical_key_pressed(KEY_TAB): return
+	if Input.is_physical_key_pressed(KEY_TAB) or game.duel.interview>=0: return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F10:
+		if game.duel.warmup<=0 and game.duel.calls_left>0:
+			aim = pick(game)
+			if aim>=0:
+				cancel()
+				game.duel.call_guest(aim)
+		return
 	var code:int = game.controls.code(e)
 	if code==-MOUSE_BUTTON_WHEEL_UP: suspects.page(-1)
 	if code==-MOUSE_BUTTON_WHEEL_DOWN: suspects.page(1)
 	match game.controls.keys.find(code):
 		5,6:
+			# Keep strict selection for accusations, interviews and journal dwell.
 			aim = pick(game)
+			if aim<0: aim = pick(game,true)
 			if aim<0: return
 			var highlight:bool = game.controls.keys[5]==code
 			var set_here := marks if highlight else cleared
@@ -141,7 +150,7 @@ func visible_at(game,p:Vector3) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(game.camera.position,p,1|8,game.house.facade_exclude)
 	return game.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
-func pick(game) -> int:
+func pick(game,assist:=false) -> int:
 	var camera:Camera3D = game.camera
 	var nearest := INF
 	var choice := -1
@@ -151,25 +160,36 @@ func pick(game) -> int:
 		var p:Vector3 = a.position
 		if camera.is_position_behind(p): continue
 		var distance := camera.position.distance_to(p)
-		if distance>=nearest: continue
+		if not assist and distance>=nearest: continue
 		var low:Vector3 = p+Vector3.UP*(.61 if a.seated else .22)
 		var high:Vector3 = p+Vector3.UP*(1.32 if a.seated else 1.72)
 		var start := camera.unproject_position(low)
 		var end := camera.unproject_position(high)
 		var hit := Geometry2D.get_closest_point_to_segment(center,start,end)
 		var radius := maxf(4,start.distance_to(end)*.225/(high.y-low.y))
-		if center.distance_to(hit)>radius: continue
+		var pixels := center.distance_to(hit)
+		if assist:
+			# Small distant silhouettes get a limited margin in screen space.
+			var margin := clampf(center.y/36.,6.,18.)*smoothstep(8.,18.,distance)
+			if pixels>radius+margin or pixels>=nearest: continue
+		elif pixels>radius: continue
 		var weight := clampf((start.y-hit.y)/maxf(1,start.y-end.y),0,1)
 		if visible_at(game,low.lerp(high,weight)):
 			choice = i
-			nearest = distance
+			nearest = pixels if assist else distance
 	return choice
 func tick(game,dt:float,hold:bool) -> void:
+	if game.duel.interview>=0:
+		cancel()
+		return
 	if tries>game.duel.attempts_left: notice = 2.4
 	tries = game.duel.attempts_left
 	notice = maxf(0.0,notice-dt)
 	aim = pick(game)
 	journal.observe(game,aim,dt)
+	if game.duel.warmup>0:
+		cancel()
+		return
 	if not hold:
 		cancel()
 		released = true
@@ -254,6 +274,10 @@ func draw(hud,game) -> void:
 	if elapsed>0:
 		hud.prompts([[keys.label(7),"Удерживай для обвинения"]],0,CORAL,elapsed/HOLD)
 	elif aim>=0:
-		hud.prompts([[keys.label(5),"Снять метку" if marks.has(aim) else "Отметить"],[keys.label(6),"Вернуть" if cleared.has(aim) else "Вне подозрений"],[keys.label(7),"Обвинить"]])
+		var options := [[keys.label(5),"Снять метку" if marks.has(aim) else "Отметить"],[keys.label(6),"Вернуть" if cleared.has(aim) else "Вне подозрений"]]
+		if game.duel.warmup<=0:
+			if game.duel.calls_left>0: options.append(["F10","Допрос · %d" % game.duel.calls_left])
+			options.append([keys.label(7),"Обвинить"])
+		hud.prompts(options)
 	else:
 		hud.prompts([[keys.pair(0),"Фасад"],[keys.pair(2),"Зум"],["Tab","План"],["F2","Журнал"]])

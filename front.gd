@@ -547,7 +547,7 @@ func lobby() -> void:
 		var role := "Шпион" if spy else "Снайпер"
 		txt(o+Vector2(86,y),role+("  ·  Вы" if me else ""),22)
 		txt(o+Vector2(289,y-2),status,16,accent,139,HORIZONTAL_ALIGNMENT_RIGHT)
-		txt(o+Vector2(86,y+28),"Выполнить 3 из 6 заданий" if spy else "Вычислить шпиона среди гостей",15,SOFT)
+		txt(o+Vector2(86,y+28),"Завершить 5 из 6 цепочек" if spy else "Вычислить шпиона среди гостей",15,SOFT)
 	var hint := "Игра начнётся, когда оба будут готовы."
 	if duel.is_host and not duel.connected: hint = "Передай второму игроку свой IPv4."
 	if duel.error: hint = duel.error
@@ -594,7 +594,7 @@ func _draw() -> void:
 	elif page=="training":
 		txt(o+Vector2(0,192),"Тренировка",42)
 		txt(o+Vector2(1,229),"Выбери роль для одиночной игры",17,SOFT)
-		role_card(0,"Шпион","Выполни три задания из шести.","Освой маскировку без соперника.")
+		role_card(0,"Шпион","Заверши пять цепочек из шести.","Освой маскировку без соперника.")
 		role_card(1,"Снайпер","Вычисли шпиона среди гостей.","За него играет бот.")
 		line(o+Vector2(0,529),o+Vector2(414,529),RULE)
 		button(2,"В главное меню")
@@ -636,7 +636,7 @@ func _draw() -> void:
 	if page=="home" and preload("res://archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.8.4",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.8.5",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)
