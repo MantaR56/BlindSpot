@@ -56,8 +56,19 @@ func test() -> void:
 	var center:Vector2 = host.house.circles[0]
 	expect(host.party.active.has(center),"conversation at reception")
 	place(center.x,center.y+1.65)
+	# Reproduce joining just as every current guest is about to leave.
+	var regulars:Array = host.party.members[0].duplicate()
+	for guest in regulars: guest.rest = .10
 	key(KEY_C)
 	tick(130)
+	var original_wait:float = regulars[0].rest
+	expect(original_wait>7.5,"stay through approach and several turns")
+	expect(regulars[1].rest>original_wait+.7,"stagger departures")
+	key(KEY_C)
+	tick(1)
+	key(KEY_C)
+	tick(2)
+	expect(regulars[0].rest<original_wait,"rejoining cannot pin a group")
 	expect(host.party.joined==0 and host.player.hub==0,"join circle")
 	expect(host.people.filter(func(a): return a.hub==0 and a.action=="talk").size()==1,"one speaker")
 	var speaking = host.people.filter(func(a): return a.hub==0 and a.action=="talk")
@@ -132,6 +143,7 @@ func test() -> void:
 	expect(host.run.done.count(true)==3 and not host.run.done[0],"new route only")
 	check_replica()
 	tick(1201)
+	for guest in regulars: expect(guest.reached>0 or guest.hub!=0,"members free to leave")
 	expect(not host.run.finished,"partial chains cannot trigger escape")
 	print("Conversations, seating, objectives and replicas: failures=",failures)
 	quit(1 if failures>0 else 0)

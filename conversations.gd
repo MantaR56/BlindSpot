@@ -12,6 +12,10 @@ var enabled := true
 var chair_near := -1
 var members := {}
 var owners := [-1,-1]
+var welcomed := {}
+var speakers := {}
+var turns := {}
+const TURN := 2.35
 
 func setup(house) -> void:
 	var material := ShaderMaterial.new()
@@ -30,6 +34,9 @@ func setup(house) -> void:
 
 func reset() -> void:
 	active.clear()
+	welcomed.clear()
+	speakers.clear()
+	turns.clear()
 	members.clear()
 	nearest = -1
 	leave()
@@ -46,6 +53,14 @@ func toggle(game) -> void:
 		leave()
 		return
 	if nearest<0 or not members.has(nearest): return
+	# Allow the walk-in and several replies even at the end of a guest's visit.
+	# Each seat visit gets this extension once, regardless of repeated toggles.
+	var until_departure := 2.0+4*TURN
+	for guest in members[nearest]:
+		if guest==game.player or welcomed.has(guest.pid) or guest.rest<=0: continue
+		welcomed[guest.pid] = guest.seat
+		guest.rest = maxf(guest.rest,until_departure)
+		until_departure = guest.rest+1.25
 	var center:Vector2 = game.house.circles[nearest]
 	var from:Vector2 = game.player.place
 	# Prefer a free gap on the player's side. Never cross an occupied slot.
@@ -142,6 +157,8 @@ func prepare(game,dt:float) -> void:
 	chair_near = -1
 	var radius := 2.12
 	for a in game.people:
+		if welcomed.has(a.pid) and (a.seat!=welcomed[a.pid] or a.rest<=0):
+			welcomed.erase(a.pid)
 		a.hub = -1
 		a.voice = ""
 		if a!=player: visit(game,a,dt)
@@ -175,12 +192,22 @@ func prepare(game,dt:float) -> void:
 		else:
 			player.hub = joined
 			members[joined].append(player)
+	for i in speakers.keys():
+		if not members.has(i) or members[i].size()<2:
+			speakers.erase(i)
+			turns.erase(i)
 	for i in members:
 		var group:Array = members[i]
 		if group.size()<2:
 			group[0].hub = -1
 			continue
-		var speaker := int(game.run.elapsed/2.35+i)%group.size()
+		# Keep the current speaker's turn when someone enters or leaves.
+		var turn := int(game.run.elapsed/TURN)
+		var speaker := group.find(speakers.get(i))
+		if speaker<0: speaker = (turn+i)%group.size()
+		elif turns[i]!=turn: speaker = (speaker+1)%group.size()
+		speakers[i] = group[speaker]
+		turns[i] = turn
 		for j in group.size():
 			group[j].voice = "talk" if j==speaker else "listen"
 
