@@ -9,6 +9,8 @@ const Front = preload("res://src/front.gd")
 const Duel = preload("res://src/duel.gd")
 const Scope = preload("res://src/scope.gd")
 var duel := Duel.new()
+const SecurityPanel = preload("res://src/security_panel.gd")
+var security_panel := SecurityPanel.new()
 var in_dialogue := false
 var audio := preload("res://src/reception_audio.gd").new()
 var controls := preload("res://src/sniper_keys.gd").new()
@@ -101,7 +103,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.9 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.0 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -124,6 +126,7 @@ func apply_preferences() -> void:
 			get_window().mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 
 func reset_world(count:int,as_sniper:=false) -> void:
+	security_panel = SecurityPanel.new()
 	in_dialogue = false
 	if review.spatial: review.cinema.leave(self)
 	practice = SpyBot.new() if as_sniper else null
@@ -438,7 +441,10 @@ func _input(e:InputEvent) -> void:
 			var key := int(e.keycode)
 			if key>=KEY_KP_1 and key<=KEY_KP_9: key = KEY_1+key-KEY_KP_1
 			if scope:
-				if key==KEY_F10: duel.release_guest()
+				if key==KEY_F10:
+					if duel.decision_left>0: duel.release_guest()
+					else: duel.end_questions()
+				elif key==KEY_SPACE and duel.decision_left>0: duel.accuse_guest()
 				elif key==KEY_ENTER or key==KEY_KP_ENTER: hud.check_latest()
 				elif key>=KEY_1 and key<=KEY_9: duel.ask(key-KEY_1)
 			elif key in [KEY_1,KEY_2]: duel.choose(int(key==KEY_1))
@@ -450,6 +456,10 @@ func _input(e:InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if scope and not paused and not end_screen() and scope.journal.handle(scope,e):
+		hud.queue_redraw()
+		get_viewport().set_input_as_handled()
+		return
+	if not paused and not end_screen() and (scope or not viewer) and screen in ["training","duel"] and security_panel.handle(self,e):
 		hud.queue_redraw()
 		get_viewport().set_input_as_handled()
 		return
@@ -522,6 +532,7 @@ func _unhandled_input(e:InputEvent) -> void:
 				KEY_V: viewer.select(self,1)
 				KEY_H: viewer.hide_ui = not viewer.hide_ui
 			return
+		if duel.security.stopped(0): return
 		if e.keycode==KEY_CTRL: set_pilot(pilot<=0)
 		if e.physical_keycode==KEY_F: mimic()
 		if e.physical_keycode==KEY_X: chair_action()
@@ -635,6 +646,7 @@ func _physics_process(delta:float) -> void:
 	if screen=="training" and not paused and not end_screen():
 		if not practice and not viewer and run.final_left<0:
 			duel.time_left = maxf(0,duel.time_left-maxf(0,delta-duel.warmup))
+		if duel.interview<0 and duel.warmup<=0: duel.security.tick(delta)
 		duel.local_tick(delta)
 	if duel.interview>=0: return
 	if practice:
@@ -651,6 +663,10 @@ func _physics_process(delta:float) -> void:
 
 func advance(delta:float,dir:Vector2,held:bool) -> void:
 	if viewer or (scope and not practice) or (paused and not in_match()) or run.finished or duel.interview>=0: return
+	var security = duel.security
+	if security.stopped(0):
+		dir = Vector2.ZERO
+		held = false
 	if duel.warmup>0: held = false
 	if pilot>0:
 		pilot-=delta
@@ -681,16 +697,31 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 	cover_time = maxf(0,cover_time-delta)
 	var permitted := pilot<=0 and cover_time<=0 and dir==Vector2.ZERO
 	if station==Training.WINDOW and not facing_window: permitted = false
+	if security.stopped(0) or security.blocked(station):
+		# An imposed stop cancels work without the voluntary interruption penalty.
+		permitted = false
+		if run.active>=0:
+			run.record(0,"interrupted",Training.JOBS[run.active])
+			run.active = -1
+			run.progress = 0.0
+			run.release_required = held
 	if run.update(delta,station,held,permitted):
 		review.note(0,Training.JOBS[station])
 		if not practice: audio.play("mark",1.22)
 		house.apply_traces(house.trace_mask | (1 << station))
 	party.prepare(self,delta)
+	security.world(self)
 	if run.finished and not in_match(): pause_game(true)
 	for a in people:
 		var d := dir
 		var prev := a.action
-		if a==player and run.cough_left>0:
+		if security.stopped(a.pid):
+			a.velocity = Vector3.ZERO
+			d = Vector2.ZERO
+			a.action = "sit_read" if a.chair>=0 else "read"
+		elif security.responding(a.pid):
+			d = security.steer(self,a,delta)
+		elif a==player and run.cough_left>0:
 			a.action = "sit_cough" if a.chair>=0 else "cough"
 		elif a.chair>=0:
 			d = Vector2.ZERO
@@ -739,6 +770,7 @@ func _process(delta:float) -> void:
 	network_tick(delta)
 	if screen=="front": return
 	if in_dialogue!=(duel.interview>=0):
+		security_panel.opened = false
 		in_dialogue = duel.interview>=0
 		hud.answer_scroll = 0
 		looking = false

@@ -99,7 +99,7 @@ func update(game,dt:float) -> void:
 		move(game,dt*velocity,0)
 		var target := rad_to_deg(2*atan(tan(deg_to_rad(BASE*.5))/magnification)) if optics else BASE
 		game.camera.fov = lerpf(game.camera.fov,target,1-exp(-20*dt))
-		tick(game,dt,keys.down(7))
+		tick(game,dt,not game.security_panel.opened and keys.down(7))
 	else:
 		velocity = 0.0
 		journal.observe(game,-1,0)

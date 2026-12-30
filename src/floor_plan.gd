@@ -66,6 +66,16 @@ func render(game) -> void:
 	var room:String = "Внешний периметр" if game.scope or replay else game.house.zone(game.player.place)
 	if replay: room = game.house.zone(game.review.frames[game.review.row()][game.review.spy])
 	text(51,41,room,13,MINT)
+	var alert_room := ""
+	var alert_color := CORAL
+	if not replay:
+		var s = game.duel.security
+		var idx:int = maxi(s.guard_room,s.diversion_room)
+		if idx>=0:
+			alert_room = s.ROOMS[idx]
+			var label := "Охрана" if s.guard_room>=0 else "Отвлечение"
+			alert_color = CORAL if s.guard_room>=0 else MINT
+			text(210,41,"%s   ·   %s   ·   %d с" % [label,alert_room,ceili(maxf(s.guard_left,s.diversion_left))],14,alert_color,360,HORIZONTAL_ALIGNMENT_CENTER)
 	if game.scope and not replay:
 		var inset := OVERVIEW_CENTER-ESTATE_CENTER*OVERVIEW
 		canvas.draw_set_transform(offset+inset*scale,0,Vector2.ONE*scale*OVERVIEW)
@@ -74,7 +84,9 @@ func render(game) -> void:
 		var rect := Rect2(O+r.position*PX,r.size*PX)
 		var fill := Color(entry[3])
 		if entry[0]==room: fill = fill.lerp(Color("167375"),.42)
+		if entry[0]==alert_room: fill = fill.lerp(alert_color,.26)
 		canvas.draw_rect(rect,fill)
+		if entry[0]==alert_room: canvas.draw_rect(rect.grow(-5),alert_color,false,3)
 		canvas.draw_rect(rect.grow(-9),FINE,false,1)
 		if entry[0]=="Архив":
 			for i in range(-120,154,10):

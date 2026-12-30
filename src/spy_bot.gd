@@ -73,6 +73,20 @@ func tick(game,dt:float) -> void:
 	facing = false
 	var spy = game.player
 	var run = game.run
+	var security = game.duel.security
+	if security.stopped(0) or run.release_required:
+		game.advance(dt,Vector2.ZERO,false)
+		return
+	if job>=0 and security.blocked(job):
+		if security.diversions_left>0 and security.guard_left<21.0:
+			var destination:int = (security.guard_room+rng.randi_range(1,5))%6
+			security.request(game.duel,security.DIVERT,destination)
+		elif security.diversions_left==0 and not jobs.is_empty() and spy.chair<0:
+			jobs.append(job)
+			job = -1
+			blend_in(game)
+		game.advance(dt,Vector2.ZERO,false)
+		return
 	if job>=0 and run.done[job]:
 		if spy.chair>=0:
 			game.chair_action()

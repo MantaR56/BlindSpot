@@ -238,6 +238,7 @@ func _draw() -> void:
 		line_at(size.x-246,152,results if results else "F3   Скрыть       F4   Замер 20 с",MUTED,13)
 	if sim.scope:
 		sim.scope.draw(self,sim)
+		sim.security_panel.paint(self,sim)
 		if not sim.scope.journal.opened and Input.is_physical_key_pressed(KEY_TAB): plan()
 		return
 	if sim.viewer:
@@ -310,9 +311,15 @@ func _draw() -> void:
 		extra = [["C","Вступить в беседу"]]
 	if t.reward_left>0 and t.active<0: extra = [["","Готово   ·   "+t.JOBS[t.completed]]]
 	if t.final_left>=0 and not sim.in_match(): extra = [["","Сохраняйте прикрытие   ·   %02d" % ceili(t.final_left)]]
+	if sim.duel.security.stopped(0):
+		tip = [["","Проверка документов   ·   %.1f с" % sim.duel.security.doc_left]]
+		extra.clear()
+	elif sim.duel.security.blocked(i) and t.available(i):
+		tip = [["","Задание под охраной   ·   %d с" % ceili(sim.duel.security.guard_left)]]
 	if extra: prompts(extra,-38,MINT)
 	prompts(tip,0,CORAL if t.cough_left>0 else LIGHT,t.progress/t.TIMES[t.active] if t.active>=0 else -1.0)
 	if Input.is_physical_key_pressed(KEY_TAB): plan()
+	else: sim.security_panel.paint(self,sim)
 
 # A row of [key, label] pairs. Spaces split adjacent keycaps. Empty keys are status text.
 func prompts(items:Array,offset:=0,tint:=LIGHT,progress:=-1.0) -> void:
@@ -526,6 +533,7 @@ func scroll_answers(step:int) -> void:
 func check_latest() -> void:
 	if answer_scroll==0 and sim.scope: sim.duel.check_answer()
 
+const ACCUSE_BUTTON := Rect2(40,539,307,43)
 const RELEASE_BUTTON := Rect2(777,539,239,43)
 
 func question_box(i:int) -> Rect2:
@@ -540,8 +548,11 @@ func interview_click(pos:Vector2) -> void:
 	var p := pos-(size-INTERVIEW_SIZE)*.5
 	var pending:bool = d.question>=0 and d.reply<0
 	if sim.scope:
-		if RELEASE_BUTTON.has_point(p):
-			d.release_guest()
+		if d.decision_left>0 and ACCUSE_BUTTON.has_point(p):
+			d.accuse_guest()
+		elif RELEASE_BUTTON.has_point(p):
+			if d.decision_left>0: d.release_guest()
+			else: d.end_questions()
 		elif CHECK_BUTTON.has_point(p): check_latest()
 		elif not pending and d.interview_left>=4:
 			for i in d.QUESTIONS.size():
@@ -566,21 +577,46 @@ func interview_panel() -> void:
 		for y in [8,596]:
 			draw_line(Vector2(x,y),Vector2(x+30*signi(528-x),y),GOLD,2)
 			draw_line(Vector2(x,y),Vector2(x,y+30*signi(302-y)),GOLD,2)
-	line_at(40,56,"Д О П Р О С",GOLD,17)
+	var deciding:bool = d.decision_left>0
+	var clock:float = d.decision_left if deciding else d.interview_left
+	var limit:float = d.DECISION_SECONDS if deciding else d.config.duration
+	line_at(40,56,"Р Е Ш Е Н И Е" if deciding else "Д О П Р О С",GOLD,17)
 	line_at(191,58,"Гость № %02d" % guest,LIGHT,28)
-	line_at(562,55,"Осталось вызовов   %d" % d.calls_left,MUTED,16)
-	line_at(938,58,"%02d с" % ceili(d.interview_left),CORAL if d.interview_left<6 else MINT,26)
+	line_at(562,55,"До освобождения гостя" if deciding else "Осталось вызовов   %d" % d.calls_left,MUTED,16)
+	line_at(938,58,"%02d с" % ceili(clock),CORAL if clock<6 else MINT,26)
 	draw_rect(Rect2(40,80,976,3),Color("334253"))
-	draw_rect(Rect2(40,80,976*d.interview_left/d.config.duration,3),GOLD)
-	line_at(40,117,"ВОПРОСЫ    /    С НАЧАЛА РАУНДА",GOLD,14)
-	for i in d.QUESTIONS.size():
-		var box := question_box(i)
-		var selected:bool = i==d.question
-		var hover:bool = can_ask and box.has_point(mouse)
-		draw_rect(box,Color("284855") if hover else (Color("1f4246") if selected else Color("182b3c")))
-		if selected: draw_rect(Rect2(box.position,Vector2(3,39)),MINT)
-		line_at(53,box.position.y+25,str(i+1),GOLD if can_ask else MUTED,15)
-		line_at(87,box.position.y+25,d.QUESTIONS[i],MINT if selected else LIGHT,16)
+	draw_rect(Rect2(40,80,976*clock/limit,3),GOLD)
+	if deciding:
+		line_at(40,117,"ДОПРОС ЗАВЕРШЁН",GOLD,14)
+		draw_rect(Rect2(38,134,464,372),Color("142738"))
+		draw_rect(Rect2(38,134,3,372),GOLD)
+		if sim.scope:
+			line_at(65,185,"Обвинить гостя № %02d?" % guest,LIGHT,26)
+			line_at(65,222,"Осталось попыток   %d из %d" % [d.attempts_left,d.config.attempts],GOLD,16)
+			line_at(65,277,"ОБВИНИТЬ",CORAL,15)
+			line_at(65,309,"Если это шпион, вы победите.",LIGHT,17)
+			var risk := "Ошибка стоит одной попытки."
+			if d.attempts_left==1: risk = "При ошибке вы проиграете матч."
+			elif d.attempts_left==d.config.attempts and not d.final_phase:
+				risk = "Ошибка даст шпиону ещё минуту."
+			line_at(65,338,risk,MUTED,16)
+			line_at(65,396,"ОТПУСТИТЬ",MINT,15)
+			line_at(65,428,"Гость вернётся в зал без потери попытки.",LIGHT,16)
+			line_at(65,457,"Если время истечёт, гость уйдёт сам.",MUTED,16)
+		else:
+			line_at(65,205,"Снайпер выбирает",LIGHT,25)
+			line_at(65,247,"Обвинить гостя или отпустить его?",GOLD,18)
+			line_at(65,300,"До решения время матча остановлено.",MUTED,16)
+	else:
+		line_at(40,117,"ВОПРОСЫ    /    С НАЧАЛА РАУНДА",GOLD,14)
+		for i in d.QUESTIONS.size():
+			var box := question_box(i)
+			var selected:bool = i==d.question
+			var hover:bool = can_ask and box.has_point(mouse)
+			draw_rect(box,Color("284855") if hover else (Color("1f4246") if selected else Color("182b3c")))
+			if selected: draw_rect(Rect2(box.position,Vector2(3,39)),MINT)
+			line_at(53,box.position.y+25,str(i+1),GOLD if can_ask else MUTED,15)
+			line_at(87,box.position.y+25,d.QUESTIONS[i],MINT if selected else LIGHT,16)
 	line_at(562,117,"ПРОТОКОЛ",GOLD,14)
 	if d.history.is_empty():
 		line_at(562,158,"Ответов пока нет",MUTED,16)
@@ -613,7 +649,13 @@ func interview_panel() -> void:
 			if y>484: break
 		if y==426: line_at(562,y,"Гостя ещё нет в журнале",MUTED,15)
 		draw_rect(RELEASE_BUTTON,Color("2a4252") if RELEASE_BUTTON.has_point(mouse) else Color("203041"))
-		line_at(807,566,"F10    Отпустить гостя",GOLD,16)
+		if deciding:
+			line_at(807,566,"F10    Отпустить гостя",MINT,16)
+			draw_rect(ACCUSE_BUTTON,Color("844043") if ACCUSE_BUTTON.has_point(mouse) else Color("502d37"))
+			draw_rect(ACCUSE_BUTTON,Color("f9968255"),false,1)
+			line_at(57,566,"Пробел    Обвинить гостя № %02d" % guest,CORAL,16)
+		else:
+			line_at(794,566,"Дождитесь ответа" if pending else "F10    Завершить допрос",MUTED if pending else GOLD,16)
 	elif d.interview==d.spy_index and pending:
 		line_at(562,395,"ВАШ ОТВЕТ",GOLD,14)
 		line_at(562,423,"Можно изменить выбор до конца отсчёта",MUTED,15)
@@ -628,10 +670,11 @@ func interview_panel() -> void:
 		line_at(562,433,"Вас допрашивают" if d.interview==d.spy_index else "Вы наблюдаете за допросом гостя",LIGHT,17)
 		line_at(562,466,"Во время допроса движение и задания недоступны",MUTED,15)
 	var hint := "Снайпер выбирает вопрос"
-	if pending: hint = "Ответ через %.1f с" % d.answer_left
+	if deciding: hint = "Снайпер принимает решение"
+	elif pending: hint = "Ответ через %.1f с" % d.answer_left
 	elif d.interview_left<4: hint = "На новый вопрос не хватит времени"
 	elif can_ask: hint = "1–9    Задать вопрос"
-	line_at(40,566,hint,MINT,17)
+	if not deciding or not sim.scope: line_at(40,566,hint,MINT,17)
 	if sim.scope:
 		var active:bool = d.can_check() and answer_scroll==0
 		var caption := "Детектор отключён"
