@@ -244,7 +244,7 @@ func _draw() -> void:
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
 	line_at(236,53,"Цели    %d / %d" % [t.completed_chains(),t.REQUIRED],MINT,16)
 	line_at(43,84,sim.player.room,LIGHT,18)
-	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.5",MUTED,13)
+	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.6",MUTED,13)
 	draw_line(Vector2(43,99),Vector2(342,99),Color("ffffff33"))
 	for chain in t.CHAINS:
 		var i:int = t.step_for(chain)
@@ -506,27 +506,102 @@ func menu() -> void:
 func plan() -> void:
 	preload("res://floor_plan.gd").draw(self,sim)
 
+const INTERVIEW_SIZE := Vector2(1056,604)
+const RELEASE_BUTTON := Rect2(777,539,239,43)
+
+func question_box(i:int) -> Rect2:
+	return Rect2(38,134+i*43,464,39)
+
+func answer_box(value:int) -> Rect2:
+	return Rect2(561+(1-value)*235,438,217,47)
+
+func interview_click(pos:Vector2) -> void:
+	var d = sim.duel
+	if d.interview<0: return
+	var p := pos-(size-INTERVIEW_SIZE)*.5
+	var pending:bool = d.question>=0 and d.reply<0
+	if sim.scope:
+		if RELEASE_BUTTON.has_point(p):
+			d.release_guest()
+		elif not pending and d.interview_left>=4:
+			for i in d.QUESTIONS.size():
+				if question_box(i).has_point(p): d.ask(i)
+	elif pending and d.interview==d.spy_index:
+		for value in 2:
+			if answer_box(value).has_point(p): d.choose(value)
+
 func interview_panel() -> void:
 	var d = sim.duel
-	var c := size*.5
 	var guest:int = sim.scope.number(d.interview) if sim.scope else d.interview+1
-	draw_rect(Rect2(Vector2.ZERO,size),Color("050c1b99"))
-	var box := Rect2(c-Vector2(295,147),Vector2(590,294))
-	draw_rect(box,PANEL)
-	draw_rect(box.grow(-8),Color("ceaa705c"),false,1)
-	center(c.y-102,"Д О П Р О С    /    ОСТАЛОСЬ ВЫЗОВОВ   %d" % d.calls_left,GOLD,14)
-	center(c.y-57,"Гость № %02d" % guest,LIGHT,28)
-	center(c.y-20,"Время матча остановлено    ·    %02d с" % ceili(d.interview_left),MINT,16)
-	draw_rect(Rect2(c.x-235,c.y,470,3),Color("334253"))
-	draw_rect(Rect2(c.x-235,c.y,470*d.interview_left/d.INTERVIEW_SECONDS,3),GOLD)
+	var pending:bool = d.question>=0 and d.reply<0
+	var can_ask:bool = sim.scope!=null and not pending and d.interview_left>=4
+	var offset := (size-INTERVIEW_SIZE)*.5
+	var mouse := get_local_mouse_position()-offset
+	draw_rect(Rect2(Vector2.ZERO,size),Color("050c1baa"))
+	draw_set_transform(offset)
+	draw_rect(Rect2(Vector2.ZERO,INTERVIEW_SIZE),Color("0f1d2bfa"))
+	draw_rect(Rect2(528,91,520,432),Color("162636"))
+	draw_rect(Rect2(8,8,1040,588),Color("ceaa705c"),false,1)
+	for x in [8,1048]:
+		for y in [8,596]:
+			draw_line(Vector2(x,y),Vector2(x+30*signi(528-x),y),GOLD,2)
+			draw_line(Vector2(x,y),Vector2(x,y+30*signi(302-y)),GOLD,2)
+	line_at(40,56,"Д О П Р О С",GOLD,17)
+	line_at(191,58,"Гость № %02d" % guest,LIGHT,28)
+	line_at(562,55,"Осталось вызовов   %d" % d.calls_left,MUTED,16)
+	line_at(938,58,"%02d с" % ceili(d.interview_left),CORAL if d.interview_left<6 else MINT,26)
+	draw_rect(Rect2(40,80,976,3),Color("334253"))
+	draw_rect(Rect2(40,80,976*d.interview_left/d.INTERVIEW_SECONDS,3),GOLD)
+	line_at(40,117,"ВОПРОСЫ    /    С НАЧАЛА РАУНДА",GOLD,14)
+	for i in d.QUESTIONS.size():
+		var box := question_box(i)
+		var selected:bool = i==d.question
+		var hover:bool = can_ask and box.has_point(mouse)
+		draw_rect(box,Color("284855") if hover else (Color("1f4246") if selected else Color("182b3c")))
+		if selected: draw_rect(Rect2(box.position,Vector2(3,39)),MINT)
+		line_at(53,box.position.y+25,str(i+1),GOLD if can_ask else MUTED,15)
+		line_at(87,box.position.y+25,d.QUESTIONS[i],MINT if selected else LIGHT,16)
+	line_at(562,117,"ПРОТОКОЛ",GOLD,14)
+	if d.history.is_empty():
+		line_at(562,158,"Ответов пока нет",MUTED,16)
+	for i in d.history.size():
+		var item = d.history[i]
+		var y:int = 157+i*30
+		line_at(562,y,str(item[0]+1),GOLD,14)
+		line_at(590,y,d.QUESTIONS[item[0]],LIGHT,14)
+		line_at(973,y,"Да" if item[1]==1 else "Нет",MINT,15)
+	draw_line(Vector2(562,365),Vector2(1014,365),Color("ffffff33"))
 	if sim.scope:
-		var y := 30
+		line_at(562,395,"НАБЛЮДЕНИЯ",GOLD,14)
+		var y := 426
 		for entry in sim.scope.journal.entries:
 			if entry[1]!=d.interview: continue
-			center(c.y+y,sim.review.stamp(entry[0])+"    "+entry[2]+"    /    "+entry[3],LIGHT,15)
-			y+=23
-			if y>80: break
-		if y==30: center(c.y+52,"Наблюдений за этим гостем пока нет",MUTED,15)
-		center(c.y+119,"F10    Отпустить гостя",GOLD,17)
+			line_at(562,y,sim.review.stamp(entry[0]),MUTED,14)
+			line_at(632,y,entry[2],LIGHT,14)
+			line_at(794,y,entry[3],MINT,14)
+			y+=29
+			if y>484: break
+		if y==426: line_at(562,y,"Гостя ещё нет в журнале",MUTED,15)
+		draw_rect(RELEASE_BUTTON,Color("2a4252") if RELEASE_BUTTON.has_point(mouse) else Color("203041"))
+		line_at(807,566,"F10    Отпустить гостя",GOLD,16)
+	elif d.interview==d.spy_index and pending:
+		line_at(562,395,"ВАШ ОТВЕТ",GOLD,14)
+		line_at(562,423,"Можно изменить выбор до конца отсчёта",MUTED,15)
+		for value in 2:
+			var box := answer_box(value)
+			var selected:bool = d.choice==value
+			var truthful:bool = d.answer_truth==bool(value)
+			draw_rect(box,MINT if selected else (Color("324d60") if box.has_point(mouse) else Color("23384c")))
+			line_at(box.position.x+22,468,("1    Да" if value else "2    Нет")+("    ·    Правда" if truthful else "    ·    Ложь"),PANEL if selected else LIGHT,16)
 	else:
-		center(c.y+56,"Снайпер изучает свои наблюдения",MUTED,17)
+		line_at(562,395,"УЧАСТИЕ",GOLD,14)
+		line_at(562,433,"Вас допрашивают" if d.interview==d.spy_index else "Вы наблюдаете за допросом гостя",LIGHT,17)
+		line_at(562,466,"Во время допроса движение и задания недоступны",MUTED,15)
+	var hint := "Снайпер выбирает вопрос"
+	if pending: hint = "Ответ через %.1f с" % d.answer_left
+	elif d.interview_left<4: hint = "На новый вопрос не хватит времени"
+	elif can_ask: hint = "1–9    Задать вопрос"
+	line_at(40,566,hint,MINT,17)
+	line_at(466,566,"Время матча остановлено",MUTED,15)
+	if pending: draw_rect(Rect2(40,578,280*clampf(d.answer_left/4.0,0,1),2),MINT)
+	draw_set_transform(Vector2.ZERO)

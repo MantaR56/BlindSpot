@@ -4,9 +4,9 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://audience.gd")
 const PORT := 28732
-const MAGIC := 0x37445342 # BSD7
+const MAGIC := 0x38445342 # BSD8
 const HEADER := 7
-const STATE_BYTES := 70
+const STATE_BYTES := 75
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 49152
 const TIMEOUT := 8.0
@@ -16,7 +16,7 @@ const LOW := [8,1,1,0,0]
 const HIGH := [60,30,5,1,2]
 const PHASES := ["lobby","playing","result"]
 const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
-enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST }
+enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST, ASK }
 
 var phase := "idle"
 var is_host := false
@@ -118,7 +118,55 @@ func _log_page(data:PackedByteArray) -> bool:
 	notes_done = data[4]==1
 	return true
 
+const Testimony = preload("res://testimony.gd")
+const QUESTIONS = Testimony.QUESTIONS
+const ANSWER_SECONDS := 4.0
+var facts := Testimony.new()
+var public_order := []
+var question := -1
+var reply := -1
+var choice := -1
+var answer_truth := false
+var answer_left := 0.0
+var history := []
+var _fallback := 0
+
+func _reset_dialogue() -> void:
+	question = -1
+	reply = -1
+	choice = -1
+	answer_truth = false
+	answer_left = 0.0
+	history.clear()
+
+func ask(q:int) -> void:
+	if interview<0 or answer_left>0 or interview_left<ANSWER_SECONDS or q<0 or q>=QUESTIONS.size(): return
+	if phase=="practice": _ask(q)
+	elif phase=="playing" and not is_spy():
+		# Bind the click to this interview and completed answer count.
+		_command(ASK,q,calls_left*16+history.size())
+
+func _ask(q:int) -> void:
+	if interview<0 or answer_left>0 or interview_left<ANSWER_SECONDS or q<0 or q>=QUESTIONS.size(): return
+	var id:int = interview if phase=="practice" or public_order.is_empty() else public_order[interview]
+	question = q
+	reply = -1
+	choice = -1
+	answer_left = ANSWER_SECONDS
+	answer_truth = facts.truth(id,q)
+	_fallback = int(facts.npc_answer(id,q))
+	_state()
+
+func choose(value:int) -> void:
+	if phase!="playing" or not is_spy() or interview<0 or interview!=spy_index: return
+	if answer_left>0 and value in [0,1]:
+		# Never transmit the private selection or the moment it was made.
+		choice = value
+
 func _clear_match() -> void:
+	facts = Testimony.new()
+	public_order = []
+	_reset_dialogue()
 	warmup = PREVIEW
 	interview = -1
 	interview_left = 0.0
@@ -248,7 +296,13 @@ func local_tick(dt:float) -> void:
 		warmup = maxf(0,warmup-dt)
 	elif interview>=0:
 		interview_left = maxf(0,interview_left-dt)
-		if interview_left<=0: interview = -1
+		if answer_left>0:
+			answer_left = maxf(0,answer_left-dt)
+			if answer_left<=0:
+				reply = choice if choice>=0 else _fallback
+				history.append([question,reply])
+				_state()
+		if interview_left<=0: _end_interview()
 
 func call_guest(index:int) -> void:
 	if warmup>0 or interview>=0 or calls_left<=0 or index<0 or index>config.npc: return
@@ -266,12 +320,14 @@ func release_guest() -> void:
 
 func _begin_interview(index:int) -> void:
 	if warmup>0 or interview>=0 or calls_left<=0 or index>config.npc or spy_index<0: return
+	_reset_dialogue()
 	calls_left -= 1
 	interview = index
 	interview_left = INTERVIEW_SECONDS
 	_state()
 
 func _end_interview() -> void:
+	_reset_dialogue()
 	interview = -1
 	interview_left = 0.0
 	_state()
@@ -414,6 +470,10 @@ func _state(snapshot := PackedByteArray()) -> void:
 	data[66] = interview+1
 	data[67] = calls_left
 	data.encode_u16(68,ceili(interview_left*1000))
+	data[70] = question+1
+	data[71] = reply+1
+	data.encode_u16(72,ceili(answer_left*1000))
+	data[74] = history.size()
 	data.append_array(snapshot)
 	_send(STATE,data)
 
@@ -440,6 +500,11 @@ func _apply(data:PackedByteArray) -> bool:
 	if data.decode_u16(64)>PREVIEW*1000 or data[66]>count or data[67]>CALLS or data.decode_u16(68)>INTERVIEW_SECONDS*1000: return false
 	if (data[66]>0)!=(data.decode_u16(68)>0): return false
 	if data[66]>0 and (incoming!="playing" or data.decode_u16(64)>0 or data[67]==CALLS): return false
+	if data[70]>QUESTIONS.size() or data[71]>2 or data[74]>7: return false
+	if data.decode_u16(72)>ANSWER_SECONDS*1000 or data.decode_u16(72)>data.decode_u16(68): return false
+	if data[70]==0:
+		if data[71]!=0 or data.decode_u16(72)!=0 or data[74]!=0: return false
+	elif data[66]==0 or (data[71]==0)!=(data.decode_u16(72)>0): return false
 	if data[16]>count or data[18]>count or data[15]>data[10]: return false
 	if data.size()>STATE_BYTES:
 		if data.size()!=STATE_BYTES+Audience.HEADER+count*Audience.ROW: return false
@@ -453,6 +518,12 @@ func _apply(data:PackedByteArray) -> bool:
 		for player in 2: stats[i][player] = data.decode_u32(28+i*8+player*4)
 	elapsed = data.decode_u32(60)*.001
 	warmup = data.decode_u16(64)*.001
+	if calls_left!=data[67] or interview!=data[66]-1: _reset_dialogue()
+	question = data[70]-1
+	reply = data[71]-1
+	answer_left = data.decode_u16(72)*.001
+	if data[74]==history.size()+1 and reply>=0: history.append([question,reply])
+	if data[74]!=history.size(): return false
 	interview = data[66]-1
 	calls_left = data[67]
 	interview_left = data.decode_u16(68)*.001
@@ -525,7 +596,7 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 		error = ""
 		_state()
 		return true
-	if kind<RULE or kind>RELEASE_GUEST or data.size()!=10: return false
+	if kind<RULE or kind>ASK or data.size()!=10: return false
 	if data.decode_u32(0)!=revision or data.decode_u32(4)!=round_id: return true
 	if kind in [RULE,READY]:
 		if not is_host or phase!="lobby": return true
@@ -537,6 +608,8 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 			if phase=="lobby" and data[8]<=1:
 				guest_ready = data[8]==1
 				_check_ready()
+		ASK:
+			if phase=="playing" and data[9]==calls_left*16+history.size(): _ask(data[8])
 		CALL_GUEST:
 			if phase=="playing" and data[9]==calls_left: _begin_interview(data[8])
 		RELEASE_GUEST:

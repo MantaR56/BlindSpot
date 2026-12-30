@@ -9,6 +9,7 @@ const Front = preload("res://front.gd")
 const Duel = preload("res://duel.gd")
 const Scope = preload("res://scope.gd")
 var duel := Duel.new()
+var in_dialogue := false
 var audio := preload("res://reception_audio.gd").new()
 var controls := preload("res://sniper_keys.gd").new()
 var review := preload("res://review.gd").new()
@@ -100,7 +101,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.5 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.6 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -123,6 +124,7 @@ func apply_preferences() -> void:
 			get_window().mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 
 func reset_world(count:int,as_sniper:=false) -> void:
+	in_dialogue = false
 	if review.spatial: review.cinema.leave(self)
 	practice = SpyBot.new() if as_sniper else null
 	review = preload("res://review.gd").new()
@@ -203,6 +205,7 @@ func reset_world(count:int,as_sniper:=false) -> void:
 			player.turn(spawn.face-spawn.p,1)
 			yaw = player.body.rotation.y
 	for a in people: a.room = house.zone(a.place)
+	if practice or in_match(): duel.facts.observe(self)
 
 func load_replay() -> void:
 	var saved := preload("res://review.gd").new()
@@ -306,6 +309,7 @@ func begin_round() -> void:
 		if not stream.listener.is_listening():
 			stream.order = range(people.size())
 			stream.order.shuffle()
+		duel.public_order = stream.order.duplicate()
 		camera_tick(0.0)
 	else:
 		scope = Scope.new()
@@ -373,7 +377,7 @@ func _exit_tree() -> void:
 func pause_game(state:bool) -> void:
 	paused = state
 	looking = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if state else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if state or duel.interview>=0 else Input.MOUSE_MODE_CAPTURED
 	if player and player.body.sound and not in_match(): player.body.sound.stream_paused = state
 	if scope:
 		scope.cancel()
@@ -428,8 +432,16 @@ func _input(e:InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if duel.interview>=0 and not end_screen() and not paused:
-		if scope and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F10:
-			duel.release_guest()
+		if e is InputEventKey and e.pressed and not e.echo:
+			var key := int(e.keycode)
+			if key>=KEY_KP_1 and key<=KEY_KP_9: key = KEY_1+key-KEY_KP_1
+			if scope:
+				if key==KEY_F10: duel.release_guest()
+				elif key>=KEY_1 and key<=KEY_9: duel.ask(key-KEY_1)
+			elif key in [KEY_1,KEY_2]: duel.choose(int(key==KEY_1))
+		elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+			hud.interview_click(e.position)
+		hud.queue_redraw()
 		get_viewport().set_input_as_handled()
 		return
 	if scope and not paused and not end_screen() and scope.journal.handle(scope,e):
@@ -701,6 +713,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 			run.record(a.pid,"room",room)
 		if prev!=a.action: run.record(a.pid,"action",a.action)
 
+	if practice or in_match(): duel.facts.observe(self)
 	review.sample(self,run.elapsed)
 
 func _process(delta:float) -> void:
@@ -717,6 +730,15 @@ func _process(delta:float) -> void:
 		return
 	network_tick(delta)
 	if screen=="front": return
+	if in_dialogue!=(duel.interview>=0):
+		in_dialogue = duel.interview>=0
+		looking = false
+		if scope:
+			scope.cancel()
+			scope.journal.opened = false
+		if not paused:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if in_dialogue else Input.MOUSE_MODE_CAPTURED
+		hud.queue_redraw()
 	if duel.interview>=0:
 		hud.queue_redraw()
 		return
