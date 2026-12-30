@@ -398,7 +398,7 @@ func results_menu() -> void:
 	var detail := "Цепочки %d / %d    ·    %.1f с    ·    Срывов   %d" % [sim.run.completed_chains(),sim.run.required,sim.run.elapsed,sim.run.failures]
 	var badge := "О С О Б Н Я К     /     И Т О Г И"
 	if sim.practice:
-		badge = "Т Р Е Н И Р О В К А    /    С Н А Й П Е Р"
+		badge = "Т Р Е Н И Р О В К А    /    О П Е Р А Т И В Н И К" if duel.config.mode else "Т Р Е Н И Р О В К А    /    С Н А Й П Е Р"
 		title = "Победа" if duel.winner=="sniper" else "Шпион скрылся"
 		detail = "%s    ·    Шпион № %02d    ·    Цепочки %d / %d" % [duel.reason,sim.scope.number(0),sim.run.completed_chains(),sim.run.required]
 	elif match_over:

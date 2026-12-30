@@ -358,7 +358,7 @@ func local_tick(dt:float) -> void:
 func call_guest(index:int) -> void:
 	if warmup>0 or interview>=0 or calls_left<=0 or index<0 or index>config.npc: return
 	if phase=="practice":
-		_begin_interview(index)
+		if reachable(index): _begin_interview(index)
 	elif phase=="playing" and not is_spy():
 		_command(CALL_GUEST,index,calls_left)
 
@@ -416,7 +416,7 @@ func practice_tick(dt:float,run) -> void:
 func accuse(index:int) -> void:
 	if warmup>0 or interview>=0: return
 	if phase=="practice" and index>=0 and index<=config.npc:
-		_judge(index)
+		if reachable(index): _judge(index)
 		return
 	if is_spy() or phase!="playing" or index<0 or index>config.npc: return
 	# Include the expected remaining attempts to avoid duplicate clicks.

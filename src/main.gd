@@ -98,13 +98,14 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg=="--training": start_training()
 		elif arg=="--sniper-training": start_sniper_training()
+		elif arg=="--operative-training": start_operative_training()
 		elif arg=="--host":
 			start_training()
 			toggle_stream()
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.1 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.2 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -265,13 +266,23 @@ func start_training() -> void:
 	open_play()
 	camera_tick(0.0)
 
+func start_operative_training() -> void:
+	start_observer_training(true)
+
 func start_sniper_training() -> void:
+	start_observer_training(false)
+
+func start_observer_training(field:bool) -> void:
 	duel.close()
 	stream.close()
 	screen = "training"
 	reset_world(settings.npc,true)
 	duel.start_practice(population)
-	scope = Scope.new()
+	duel.config.mode = int(field)
+	if field:
+		duel.public_order = range(people.size())
+		setup_agent()
+	scope = Operative.new() if field else Scope.new()
 	scope.numbers = range(1,people.size()+1)
 	scope.numbers.shuffle()
 	scope.setup(self)
@@ -312,6 +323,14 @@ func agent_can_reach(index:int) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(body.position+Vector3.UP*1.42,guest.position+Vector3.UP*(1.0 if guest.seated else 1.42),1|8)
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
+func setup_agent() -> void:
+	duel.agent_index = duel.public_order.find(Duel.AGENT_PID)
+	duel.agent_reach = agent_can_reach
+	var body := people[Duel.AGENT_PID]
+	body.release(house)
+	body.position = Vector3(0,0,4)
+	body.body.rotation.y = 0
+
 func begin_round() -> void:
 	screen = "duel"
 	seed_value = randi_range(1,999999)
@@ -325,12 +344,7 @@ func begin_round() -> void:
 			stream.order.shuffle()
 		duel.public_order = stream.order.duplicate()
 		if duel.config.mode:
-			duel.agent_index = stream.order.find(Duel.AGENT_PID)
-			duel.agent_reach = agent_can_reach
-			var body := people[Duel.AGENT_PID]
-			body.release(house)
-			body.position = Vector3(0,0,4)
-			body.body.rotation.y = 0
+			setup_agent()
 		camera_tick(0.0)
 	else:
 		scope = Operative.new() if duel.config.mode else Scope.new()
@@ -409,7 +423,7 @@ func pause_game(state:bool) -> void:
 func restart() -> void:
 	if in_match(): return
 	seed_value = randi_range(1,999999)
-	if practice: start_sniper_training()
+	if practice: start_observer_training(duel.config.mode==1)
 	else: start_training()
 
 func toggle_stream() -> void:
@@ -471,7 +485,7 @@ func _input(e:InputEvent) -> void:
 		hud.queue_redraw()
 		get_viewport().set_input_as_handled()
 		return
-	if scope is Operative and viewer and not paused and not end_screen() and not scope.journal.opened:
+	if scope is Operative and (viewer or practice) and not paused and not end_screen() and not scope.journal.opened:
 		var device = scope.get("tablet")
 		if device.handle(self,e):
 			security_panel.opened = false
@@ -638,7 +652,12 @@ func camera_tick(delta:float) -> void:
 		if scope is Operative:
 			var watching:bool = scope.get("tablet").opened
 			var stationary:bool = paused or watching or scope.journal.opened or Input.is_physical_key_pressed(KEY_TAB)
-			duel.walk(Vector2.ZERO if stationary else movement().rotated(-yaw),watching)
+			var direction := Vector2.ZERO if stationary else movement().rotated(-yaw)
+			if practice:
+				duel.agent_motion = direction
+				duel.agent_tablet = watching
+			else:
+				duel.walk(direction,watching)
 		elif viewer or practice: duel.send_aim(preload("res://src/aim.gd").point(self),camera.global_position)
 		if practice and end_screen() and not paused: pause_game(true)
 		return
@@ -678,6 +697,8 @@ func _physics_process(delta:float) -> void:
 		duel.local_tick(delta)
 	if duel.interview>=0: return
 	if practice:
+		if duel.config.mode and not paused and not end_screen() and duel.warmup>0:
+			advance(delta,Vector2.ZERO,false)
 		if not paused and not end_screen() and duel.warmup<=0:
 			practice.tick(self,delta)
 			duel.practice_tick(delta,run)
@@ -692,7 +713,7 @@ func _physics_process(delta:float) -> void:
 func advance(delta:float,dir:Vector2,held:bool) -> void:
 	if viewer or (scope and not practice) or (paused and not in_match()) or run.finished or duel.interview>=0: return
 	var security = duel.security
-	if duel.config.mode:
+	if duel.config.mode and not practice:
 		duel.agent_timeout -= delta
 		if duel.agent_timeout<=0: duel.stop_agent()
 	if security.stopped(0):
