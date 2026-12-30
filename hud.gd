@@ -189,6 +189,12 @@ func line_at(x:float,y:float,s:String,tint:=LIGHT,px:=16) -> void:
 func center(y:float,s:String,tint:=LIGHT,px:=16) -> void:
 	line_at((size.x-font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x)*.5,y,s,tint,px)
 
+func spy_clock() -> String:
+	var final:bool = sim.run.final_left>=0
+	var left := ceili(sim.run.final_left if final else sim.duel.time_left)
+	if left==0 and not final and not sim.in_match(): return "Без лимита"
+	return ("Прикрытие  " if final else "Осталось  ")+"%02d:%02d" % [left/60,left%60]
+
 func _draw() -> void:
 	if not sim: return
 	if sim.screen=="waiting":
@@ -217,15 +223,15 @@ func _draw() -> void:
 	sim.party.draw_speakers(self,sim)
 	if sim.in_match() and sim.duel.is_spy():
 		preload("res://aim.gd").draw(self,sim.camera,sim.duel.aim,sim.duel.origin)
-	if sim.in_match() or sim.practice:
+	if sim.scope:
 		var final:bool = sim.duel.final_phase
 		var timer := ceili(sim.duel.final_left if final else sim.duel.time_left)
 		draw_rect(Rect2(size.x*.5-100,22,200,60),PANEL)
 		center(44,"ПРИКРЫТИЕ" if final else ("ТРЕНИРОВКА" if sim.practice else "ДО КОНЦА МАТЧА"),CORAL if final else MUTED,12)
 		center(71,"%02d:%02d" % [timer/60,timer%60],GOLD,22)
-		if sim.duel.wants_lobby(false):
-			draw_rect(Rect2(size.x*.5-184,151,368,38),PANEL)
-			center(176,"Предложен возврат в лобби    ·    Esc",MINT,16)
+	if sim.in_match() and sim.duel.wants_lobby(false):
+		draw_rect(Rect2(size.x*.5-184,151,368,38),PANEL)
+		center(176,"Предложен возврат в лобби    ·    Esc",MINT,16)
 	if (sim.scope or sim.viewer) and show_stats:
 		draw_rect(Rect2(size.x-260,105,236,63),PANEL)
 		line_at(size.x-246,129,"%d FPS     /     %d NPC" % [Engine.get_frames_per_second(),sim.people.size()-1],MINT)
@@ -242,9 +248,11 @@ func _draw() -> void:
 	draw_rect(Rect2(24,22,338,267),PANEL)
 	draw_rect(Rect2(24,22,3,267),GOLD)
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
-	line_at(236,53,"Цели    %d / %d" % [t.completed_chains(),t.REQUIRED],MINT,16)
+	line_at(236,53,"Цели    %d / %d" % [t.completed_chains(),t.required],MINT,16)
 	line_at(43,84,sim.player.room,LIGHT,18)
-	line_at(272,83,"ШПИОН" if sim.in_match() else "0.8.7",MUTED,13)
+	var clock := spy_clock()
+	var clock_color := CORAL if t.final_left>=0 or sim.duel.time_left<=60 else GOLD
+	line_at(342-font.get_string_size(clock,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x,84,clock,clock_color,15)
 	draw_line(Vector2(43,99),Vector2(342,99),Color("ffffff33"))
 	for chain in t.CHAINS:
 		var i:int = t.step_for(chain)
@@ -376,12 +384,12 @@ func results_menu() -> void:
 	var duel = sim.duel
 	var match_over:bool = sim.in_match()
 	var title := "Тренировка завершена"
-	var detail := "5 из 6 цепочек    ·    %.1f с    ·    Срывов   %d" % [sim.run.elapsed,sim.run.failures]
+	var detail := "Цепочки %d / %d    ·    %.1f с    ·    Срывов   %d" % [sim.run.completed_chains(),sim.run.required,sim.run.elapsed,sim.run.failures]
 	var badge := "О С О Б Н Я К     /     И Т О Г И"
 	if sim.practice:
 		badge = "Т Р Е Н И Р О В К А    /    С Н А Й П Е Р"
 		title = "Победа" if duel.winner=="sniper" else "Шпион скрылся"
-		detail = "%s    ·    Шпион № %02d    ·    Цепочки %d / 5" % [duel.reason,sim.scope.number(0),sim.run.completed_chains()]
+		detail = "%s    ·    Шпион № %02d    ·    Цепочки %d / %d" % [duel.reason,sim.scope.number(0),sim.run.completed_chains(),sim.run.required]
 	elif match_over:
 		var won:bool = (duel.winner=="spy")==duel.is_spy()
 		title = "Победил шпион" if duel.winner=="spy" else "Победил снайпер"
@@ -489,7 +497,7 @@ func menu() -> void:
 		hints = [[k.pair(0),"Вдоль фасада"],[k.pair(2),"Приблизить / отдалить"],[k.label(4),"Ускориться"],[k.label(5),"Отметить гостя"],[k.label(6),"Вне подозрений"],[k.label(7),"Удерживать для обвинения"],[k.label(8),"Очистить отметки"],[k.label(9),"Взгляд прямо"]]
 		note = ["Удерживай прицел на одном персонаже.","Следи за жестами и слушай звуки."]
 	elif sim.in_match():
-		note = ["Заверши 5 из 6 цепочек и продержись 20 с.","Срыв задания выдаст тебя кашлем."]
+		note = ["%s   ·   Цепочки %d / %d" % [spy_clock(),sim.run.completed_chains(),sim.run.required],"Срыв задания выдаст тебя кашлем."]
 	elif view or join:
 		hints = [["WASD","Полёт камеры"],["Q  /  E","Ниже  /  выше"],["Shift","Ускорение"],["Мышь  /  колесо","Поворот  /  зум"],["Пробел","Слежение  /  полёт"],["C  /  V","Смена персонажа"],["H","Скрыть интерфейс"],["Esc","Меню зрителя"]]
 		note = ["Ведущий открывает трансляцию по F6.","Вход в эфир завершит твою тренировку."] if join else ["Зритель не управляет персонажами.","Задания шпиона скрыты."]
@@ -602,6 +610,6 @@ func interview_panel() -> void:
 	elif d.interview_left<4: hint = "На новый вопрос не хватит времени"
 	elif can_ask: hint = "1–9    Задать вопрос"
 	line_at(40,566,hint,MINT,17)
-	line_at(466,566,"Время матча остановлено",MUTED,15)
+	line_at(466,566,"Время матча остановлено" if sim.scope else spy_clock()+"  ·  Пауза",MUTED,15)
 	if pending: draw_rect(Rect2(40,578,280*clampf(d.answer_left/4.0,0,1),2),MINT)
 	draw_set_transform(Vector2.ZERO)

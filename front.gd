@@ -12,8 +12,10 @@ const RULE := Color("f6cb8052")
 const HOME := ["Тренировка","Создать лобби","Войти в лобби","Стать зрителем","Настройки","Выход"]
 const HINTS := ["Попробуй обе роли в одиночной игре.","Играй за шпиона и пригласи снайпера по сети.","Найди шпиона с позиции снайпера.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
 const PREFS := ["npc","quality","sensitivity","volume","music","play_music","fullscreen"]
-const RULES := ["npc","minutes","attempts","spectators","cough"]
-const LABELS := {"cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
+const RULES = preload("res://duel.gd").KEYS
+const EXIT_LOBBY := 7
+const ADDRESS_ROW := 8
+const LABELS := {"chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
 var game
 const ORDER := [0,1,2,3,6,4,5]
 var salon := preload("res://salon.gd").new()
@@ -112,8 +114,8 @@ func count() -> int:
 		"controls": return 12
 		"lobby":
 			if game.duel.phase=="connecting": return 1
-			if game.duel.is_host and not game.addresses.is_empty(): return 8
-			return 7
+			if game.duel.is_host and not game.addresses.is_empty(): return ADDRESS_ROW+1
+			return EXIT_LOBBY+1
 	return 2
 
 func rect(i:int) -> Rect2:
@@ -134,17 +136,18 @@ func rect(i:int) -> Rect2:
 			o = middle()
 			if game.duel.phase=="connecting": return Rect2(o+Vector2(324,321),Vector2(298,52))
 			if i==0: return Rect2(o+Vector2(512,421),Vector2(384,54))
-			if i==6: return Rect2(o+Vector2(50,421),Vector2(378,54))
-			if i==7: return Rect2(o+Vector2(196,42),Vector2(224,43))
-			return Rect2(o+Vector2(512,156+(i-1)*50),Vector2(384,44))
+			if i==EXIT_LOBBY: return Rect2(o+Vector2(50,421),Vector2(378,54))
+			if i==ADDRESS_ROW: return Rect2(o+Vector2(196,42),Vector2(224,43))
+			return Rect2(o+Vector2(512,154+(i-1)*43),Vector2(384,39))
 	return Rect2()
 
 func adjustable(i:int) -> bool:
-	return (page=="salon" and i<4) or (page=="settings" and i<PREFS.size()) or (page=="lobby" and i>0 and i<=5)
+	return (page=="salon" and i<4) or (page=="settings" and i<PREFS.size()) or (page=="lobby" and i>0 and i<=RULES.size())
 
 func change(key:String, current:int, step:int) -> int:
 	match key:
 		"npc": return clampi(current+step,8,60)
+		"chains": return clampi(current+step,1,6)
 		"minutes": return clampi(current+step,1,30)
 		"attempts": return clampi(current+step,1,5)
 		"spectators","fullscreen","play_music": return 1-current
@@ -216,10 +219,10 @@ func activate(index:int, step:int=1) -> void:
 			if page=="watch": game.watch(ip)
 			else: game.join_lobby(ip)
 		"lobby":
-			if game.duel.phase=="connecting" or index==6: game.home()
+			if game.duel.phase=="connecting" or index==EXIT_LOBBY: game.home()
 			elif index==0:
 				if game.duel.connected: game.duel.toggle_ready()
-			elif index==7:
+			elif index==ADDRESS_ROW:
 				if step==0 or game.addresses.size()==1:
 					if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 						DisplayServer.clipboard_set(game.addresses[ip_index])
@@ -293,10 +296,10 @@ func _input(e:InputEvent) -> void:
 				elif page=="home": selection = ORDER[posmod(ORDER.find(selection)+(-1 if up else 1),ORDER.size())]
 				else: selection = posmod(selection+(-1 if up else 1),count())
 		KEY_LEFT,KEY_RIGHT:
-			if adjustable(selection) or (page=="lobby" and selection==7):
+			if adjustable(selection) or (page=="lobby" and selection==ADDRESS_ROW):
 				activate(selection,1 if e.keycode==KEY_RIGHT else -1)
 		_:
-			if not e.echo: activate(selection,0 if page=="lobby" and selection==7 else 1)
+			if not e.echo: activate(selection,0 if page=="lobby" and selection==ADDRESS_ROW else 1)
 	queue_redraw()
 
 func _gui_input(e:InputEvent) -> void:
@@ -332,7 +335,7 @@ func _gui_input(e:InputEvent) -> void:
 			if e.button_index==MOUSE_BUTTON_LEFT:
 				if page=="salon":
 					activate(i,-1 if e.position.x<box.get_center().x+93 else 1)
-				elif page=="lobby" and i==7:
+				elif page=="lobby" and i==ADDRESS_ROW:
 					var d:float = box.end.x-e.position.x
 					activate(i,0 if d>=52 else (-1 if d>=29 else 1))
 				else: activate(i,-1 if e.position.x<box.end.x-98 else 1)
@@ -490,6 +493,7 @@ func option(i:int,key:String,value:int) -> void:
 		"quality": caption = ["Низкая","Средняя","Высокая"][value]
 		"sensitivity","volume","music": caption += " %"
 		"fullscreen","spectators","play_music": caption = "Да" if value else "Нет"
+		"chains": caption += " из 6"
 		"minutes": caption += " мин"
 		"cough": caption = ["По облику","Мужской","Женский"][value]
 	var mid := box.get_center()
@@ -524,7 +528,7 @@ func lobby() -> void:
 	if duel.is_host and not game.addresses.is_empty():
 		loc = "Скопировано" if copied>0 else game.addresses[ip_index%game.addresses.size()]
 		if game.addresses.size()>1: loc += "    ‹   ›"
-		if selection==7: draw_rect(rect(7),SEA)
+		if selection==ADDRESS_ROW: draw_rect(rect(ADDRESS_ROW),SEA)
 	elif not duel.is_host: loc = "Вы в сети"
 	txt(o+Vector2(184,70),loc,17,MINT,237,HORIZONTAL_ALIGNMENT_RIGHT)
 	txt(o+Vector2(512,68),"ПРАВИЛА МАТЧА",18,GOLD)
@@ -547,7 +551,7 @@ func lobby() -> void:
 		var role := "Шпион" if spy else "Снайпер"
 		txt(o+Vector2(86,y),role+("  ·  Вы" if me else ""),22)
 		txt(o+Vector2(289,y-2),status,16,accent,139,HORIZONTAL_ALIGNMENT_RIGHT)
-		txt(o+Vector2(86,y+28),"Завершить 5 из 6 цепочек" if spy else "Вычислить шпиона среди гостей",15,SOFT)
+		txt(o+Vector2(86,y+28),"Цепочек до победы   %d из 6" % duel.config.chains if spy else "Вычислить шпиона среди гостей",15,SOFT)
 	var hint := "Игра начнётся, когда оба будут готовы."
 	if duel.is_host and not duel.connected: hint = "Передай второму игроку свой IPv4."
 	if duel.error: hint = duel.error
@@ -555,7 +559,7 @@ func lobby() -> void:
 	for i in RULES.size():
 		var key:String = RULES[i]
 		option(i+1,key,duel.config[key])
-	button(6,"В главное меню")
+	button(EXIT_LOBBY,"В главное меню")
 	var agreed:bool = duel.host_ready if duel.is_host else duel.guest_ready
 	if duel.connected: button(0,"Снять готовность" if agreed else "Я готов")
 	else:
@@ -636,7 +640,7 @@ func _draw() -> void:
 	if page=="home" and preload("res://archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.8.7",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.8.8",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)

@@ -4,16 +4,17 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://audience.gd")
 const PORT := 28732
-const MAGIC := 0x39445342 # BSD9
+const MAGIC := 0x41445342 # BSDA
 const HEADER := 7
-const STATE_BYTES := 75
+const STATE_BYTES := 76
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 49152
 const TIMEOUT := 8.0
-const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0}
-const KEYS := ["npc","minutes","attempts","spectators","cough"]
-const LOW := [8,1,1,0,0]
-const HIGH := [60,30,5,1,2]
+const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5}
+const KEYS := ["npc","minutes","attempts","spectators","cough","chains"]
+const RULE_OFFSETS := [8,9,10,11,12,75]
+const LOW := [8,1,1,0,0,1]
+const HIGH := [60,30,5,1,2,6]
 const PHASES := ["lobby","playing","result"]
 const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
 enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST, ASK }
@@ -452,7 +453,7 @@ func _state(snapshot := PackedByteArray()) -> void:
 	data.resize(STATE_BYTES)
 	data.encode_u32(0,revision)
 	data.encode_u32(4,round_id)
-	for i in KEYS.size(): data[8+i] = config[KEYS[i]]
+	for i in KEYS.size(): data[RULE_OFFSETS[i]] = config[KEYS[i]]
 	data[13] = PHASES.find(phase)
 	data[14] = int(host_ready) | int(guest_ready)<<1 | int(final_phase)<<2 | int(host_back)<<3 | int(guest_back)<<4
 	data[15] = attempts_left
@@ -480,7 +481,7 @@ func _state(snapshot := PackedByteArray()) -> void:
 func _apply(data:PackedByteArray) -> bool:
 	if data.size()<STATE_BYTES or data[13]>=PHASES.size() or data[17]>=OUTCOMES.size(): return false
 	for i in KEYS.size():
-		if data[8+i]<LOW[i] or data[8+i]>HIGH[i]: return false
+		if data[RULE_OFFSETS[i]]<LOW[i] or data[RULE_OFFSETS[i]]>HIGH[i]: return false
 	var incoming:String = PHASES[data[13]]
 	if data[27]>1 or (data[18]!=0)!=(incoming=="result") or (data[17]!=0)!=(incoming=="result"): return false
 	if phase=="connecting":
@@ -495,7 +496,7 @@ func _apply(data:PackedByteArray) -> bool:
 		if phase!="lobby":
 			if data.decode_u32(0)!=revision+int(incoming=="lobby"): return false
 			for i in KEYS.size():
-				if data[8+i]!=config[KEYS[i]]: return false
+				if data[RULE_OFFSETS[i]]!=config[KEYS[i]]: return false
 	var count := data[8]+1
 	if data.decode_u16(64)>PREVIEW*1000 or data[66]>count or data[67]>CALLS or data.decode_u16(68)>INTERVIEW_SECONDS*1000: return false
 	if (data[66]>0)!=(data.decode_u16(68)>0): return false
@@ -529,7 +530,7 @@ func _apply(data:PackedByteArray) -> bool:
 	interview_left = data.decode_u16(68)*.001
 	revision = data.decode_u32(0)
 	round_id = data.decode_u32(4)
-	for i in KEYS.size(): config[KEYS[i]] = data[8+i]
+	for i in KEYS.size(): config[KEYS[i]] = data[RULE_OFFSETS[i]]
 	phase = PHASES[data[13]]
 	if phase=="lobby":
 		_clear_match()

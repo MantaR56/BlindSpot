@@ -101,7 +101,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.7 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.8 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -141,6 +141,7 @@ func reset_world(count:int,as_sniper:=false) -> void:
 	viewer = null
 	scope = null
 	run = Training.new()
+	run.required = duel.config.chains
 	house.apply_traces(0)
 	station = -1
 	social = -1
@@ -255,6 +256,7 @@ func start_training() -> void:
 	duel.close()
 	stream.close()
 	screen = "training"
+	duel.time_left = duel.config.minutes*60.0
 	reset_world(settings.npc)
 	open_play()
 	camera_tick(0.0)
@@ -628,6 +630,8 @@ func _physics_process(delta:float) -> void:
 			a.step(a.steer(house,people,delta),delta)
 		return
 	if screen=="training" and not paused and not end_screen():
+		if not practice and not viewer and run.final_left<0:
+			duel.time_left = maxf(0,duel.time_left-maxf(0,delta-duel.warmup))
 		duel.local_tick(delta)
 	if duel.interview>=0: return
 	if practice:

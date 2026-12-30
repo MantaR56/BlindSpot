@@ -8,7 +8,7 @@ const MASKS := ["inspect","drink","read","look","read","sit_read","inspect","ins
 const WINDOW := 3
 const PIANO := 4
 const TABLE := 5
-const REQUIRED := 5
+var required := 5
 const CHAINS := 6
 const DURATION := 2.4
 const TIMES := [2.4,2.1,2.55,3.0,3.0,2.65,2.6,2.4,2.8,2.2,2.6,2.4]
@@ -84,5 +84,5 @@ func update(delta:float, station:int, held:bool, allowed := true) -> bool:
 	active = -1
 	completed = station
 	reward_left = 1.65
-	if completed_chains()==REQUIRED: final_left = 20.0
+	if completed_chains()==required: final_left = 20.0
 	return true

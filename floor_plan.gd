@@ -275,7 +275,8 @@ func sight(p:Vector2,angle:float,span:float,overview:=false) -> void:
 func spy_sheet(game) -> void:
 	var state = game.run
 	title("Цепочки заданий")
-	text(955,132,"%d / %d" % [state.completed_chains(),state.REQUIRED],18,MINT,65,HORIZONTAL_ALIGNMENT_RIGHT)
+	text(296,41,game.hud.spy_clock(),15,GOLD)
+	text(955,132,"%d / %d" % [state.completed_chains(),state.required],18,MINT,65,HORIZONTAL_ALIGNMENT_RIGHT)
 	for center:Vector2 in game.party.active.keys():
 		conversation(O+center*PX,13 if center==game.house.targets[5] else 16)
 	var here:Vector2 = O+game.player.place*PX
