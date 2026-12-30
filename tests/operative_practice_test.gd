@@ -75,7 +75,7 @@ func test():
 	expect(game.practice.job==-1 and game.practice.jobs.has(0) and game.pilot>0,"retry blocked approach after blending in")
 	game.home()
 	game.front.activate(0)
-	game.front.activate(4)
+	game.front.activate(5)
 	expect(game.front.page=="home","back button")
 	print("On-foot practice: failures=",failures)
 	quit(failures)

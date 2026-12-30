@@ -106,7 +106,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.4 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.5 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -128,6 +128,23 @@ func apply_preferences() -> void:
 		if full!=settings.fullscreen:
 			get_window().mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 
+func select_venue(outdoor:bool) -> void:
+	if house.terrace==outdoor: return
+	camera.cull_mask |= Estate.SHELL
+	for old in [party,lighting,house]:
+		remove_child(old)
+		old.queue_free()
+	house = Estate.new()
+	party = preload("res://src/conversations.gd").new()
+	lighting = preload("res://src/illumination.gd").new()
+	add_child(house)
+	house.setup(outdoor)
+	add_child(party)
+	party.setup(house)
+	add_child(lighting)
+	lighting.setup(house)
+	lighting.quality(settings.quality)
+
 func reset_world(count:int,as_sniper:=false) -> void:
 	hud.clear_reveal()
 	security_panel = SecurityPanel.new()
@@ -136,6 +153,8 @@ func reset_world(count:int,as_sniper:=false) -> void:
 	practice = SpyBot.new() if as_sniper else null
 	review = preload("res://src/review.gd").new()
 	if scope: scope.close(self)
+	var venue:int = duel.config.venue if in_match() else (front.training_venue if screen=="training" else 0)
+	select_venue(venue==1)
 	party.reset()
 	house.occupied_hubs.clear()
 	house.resident = seed_value%2

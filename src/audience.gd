@@ -63,6 +63,7 @@ func snapshot(game) -> PackedByteArray:
 	data[5] = int(game.paused and not game.in_match()) | (int(game.run.finished or game.duel.phase=="result")<<1)
 	# Send one global voice rule. Do not send a spy-specific gender flag.
 	data[5] |= game.duel.config.cough<<3
+	data[5] |= int(game.house.terrace)<<5
 	data.encode_u32(6,roundi(game.run.elapsed*1000))
 	data.encode_u16(10,game.house.trace_mask)
 	var off := HEADER

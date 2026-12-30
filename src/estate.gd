@@ -248,7 +248,10 @@ func salon(x:float,z:float) -> void:
 	for j in 3:
 		spot(center+Vector2.from_angle(j*TAU/3)*.88,center,"talk")
 
-func setup() -> void:
+var terrace := false
+
+func setup(outdoor:=false) -> void:
+	terrace = outdoor
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -265,6 +268,13 @@ func setup() -> void:
 	sun.directional_shadow_max_distance = 36
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
+	if terrace:
+		preload("res://src/terrace.gd").build(self)
+	else:
+		mansion()
+	stations()
+
+func mansion() -> void:
 	box(Vector3(0,5.1,4),Vector3(28,.2,27),"ceiling")
 	box(Vector3(0,-.05,0),Vector3(26,.1,18),"oak")
 	box(Vector3(0,-.05,13),Vector3(26,.1,8),"malachite")
@@ -314,6 +324,8 @@ func setup() -> void:
 		spot(Vector2(x,-7),Vector2(x,-9),"inspect")
 	for x in [-10,-3,0,3,8,11]:
 		spot(Vector2(x,7.8),Vector2(x,2),"idle")
+
+func stations() -> void:
 	# Stations for cover actions and manual objectives
 	for i in tables.size():
 		var p:Vector2 = tables[i]
@@ -378,8 +390,9 @@ func setup() -> void:
 		spot(Vector2(x,6.65),Vector2(x,0),"idle")
 		if x<6:
 			spot(Vector2(x,-7.95),Vector2(x,0),"idle")
-	DECOR.setup(self)
-	DETAIL.setup(self)
+	if not terrace:
+		DECOR.setup(self)
+		DETAIL.setup(self)
 	circles.append(targets[5])
 	solid(Vector3(0,.61,16.625),Vector3(1.7,1.22,.39))
 	for p in chairs:
@@ -388,7 +401,7 @@ func setup() -> void:
 		spot(p-Vector2(0,1.32),targets[5],"visit")
 	for x in [-.54,.54]: spot(Vector2(x,15.72),targets[3],"look")
 	preload("res://src/reception_decor.gd").setup(self)
-	cornice()
+	if not terrace: cornice()
 	bake()
 	for restricted in [false,true]:
 		var grid := AStarGrid2D.new()

@@ -100,6 +100,9 @@ func test() -> void:
 	sniper.duel.set_rule("chains",1)
 	await tick()
 	expect(spy.duel.config.chains==1,"client selects one chain")
+	spy.front.activate(spy.front.venue_row)
+	await tick()
+	expect(sniper.duel.config.venue==1,"terrace rule synchronized")
 	spy.front.activate(0)
 	await tick()
 	sniper.front.activate(4)
@@ -109,6 +112,7 @@ func test() -> void:
 	sniper.front.activate(0)
 	await tick(12)
 	expect(spy.in_match() and sniper.in_match() and sniper.viewer!=null,"match running")
+	expect(spy.house.terrace and sniper.house.terrace,"both load terrace")
 	if not sniper.viewer: quit(1); return
 	expect(spy.player!=null and sniper.player==null and not spy.stream.listener.is_listening(),"roles and closed audience")
 	expect(spy.people.size()==sniper.people.size() and sniper.duel.spy_index==-1,"private role")

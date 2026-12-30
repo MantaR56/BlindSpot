@@ -16,6 +16,9 @@ func apply(game, data:PackedByteArray) -> bool:
 	var cough_mode := (data[5]>>3)&3
 	if cough_mode>2 or data.decode_u16(10)>4095: return false
 	var first := markers.is_empty()
+	var outdoor := (data[5]&32)!=0
+	if first and not game.in_match(): game.select_venue(outdoor)
+	if game.house.terrace!=outdoor: return false
 	if first:
 		for a in game.people:
 			a.visible = false

@@ -13,12 +13,14 @@ const HOME := ["Тренировка","Создать лобби","Войти в
 const HINTS := ["Попробуй обе роли в одиночной игре.","Выбери режим и пригласи соперника по сети.","Найди шпиона снаружи или внутри особняка.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
 const PREFS := ["npc","quality","sensitivity","volume","music","play_music","fullscreen"]
 const RULES = preload("res://src/duel.gd").KEYS
+var training_venue := 0
+var venue_row := RULES.find("venue")+1
 var training_routes := 0
 var route_row := RULES.find("routes")+1
 var mode_row := RULES.find("mode")+1
 var exit_lobby_row := RULES.size()+1
 var address_row := exit_lobby_row+1
-const LABELS := {"routes":"Маршруты","mode":"Режим","calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
+const LABELS := {"venue":"Карта","routes":"Маршруты","mode":"Режим","calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
 var game
 const ORDER := [0,1,2,3,6,4,5]
 var salon := preload("res://src/salon.gd").new()
@@ -111,7 +113,7 @@ func middle() -> Vector2:
 func count() -> int:
 	match page:
 		"home": return ORDER.size()
-		"training": return 5
+		"training": return 6
 		"salon": return 5
 		"settings": return PREFS.size()+2
 		"controls": return 12
@@ -128,9 +130,9 @@ func rect(i:int) -> Rect2:
 			var row := ORDER.find(i)
 			return Rect2(o+Vector2(0,222+51*row+(11 if row>=4 else 0)),Vector2(394,47))
 		"training":
-			if i==3: return Rect2(o+Vector2(0,566),Vector2(414,39))
-			if i==4: return Rect2(o+Vector2(0,612),Vector2(414,41))
-			return Rect2(o+Vector2(0,244+108*i),Vector2(414,99))
+			if i in [3,4]: return Rect2(o+Vector2(0,522+44*(i-3)),Vector2(414,39))
+			if i==5: return Rect2(o+Vector2(0,612),Vector2(414,41))
+			return Rect2(o+Vector2(0,200+108*i),Vector2(414,99))
 		"salon": return Rect2(o+Vector2(0,241+65*i+(25 if i==4 else 0)),Vector2(406,54))
 		"settings": return Rect2(o+Vector2(0,207+45*i),Vector2(440,41))
 		"controls": return Rect2(o+Vector2(0,175+36*i),Vector2(440,33))
@@ -140,6 +142,7 @@ func rect(i:int) -> Rect2:
 			o = middle()
 			if game.duel.phase=="connecting": return Rect2(o+Vector2(324,378),Vector2(298,52))
 			if i==0: return Rect2(o+Vector2(512,554),Vector2(384,54))
+			if i==venue_row: return Rect2(o+Vector2(50,429),Vector2(378,41))
 			if i==route_row: return Rect2(o+Vector2(50,385),Vector2(378,41))
 			if i==mode_row: return Rect2(o+Vector2(50,155),Vector2(378,44))
 			if i==exit_lobby_row: return Rect2(o+Vector2(50,554),Vector2(378,54))
@@ -149,7 +152,7 @@ func rect(i:int) -> Rect2:
 	return Rect2()
 
 func adjustable(i:int) -> bool:
-	return (page=="training" and i==3) or (page=="salon" and i<4) or (page=="settings" and i<PREFS.size()) or (page=="lobby" and i>0 and i<=RULES.size())
+	return (page=="training" and i in [3,4]) or (page=="salon" and i<4) or (page=="settings" and i<PREFS.size()) or (page=="lobby" and i>0 and i<=RULES.size())
 
 func change(key:String, current:int, step:int) -> int:
 	match key:
@@ -159,7 +162,7 @@ func change(key:String, current:int, step:int) -> int:
 		"chains": return clampi(current+step,1,6)
 		"minutes": return clampi(current+step,1,30)
 		"attempts": return clampi(current+step,1,5)
-		"routes","mode","lies","spectators","fullscreen","play_music": return 1-current
+		"venue","routes","mode","lies","spectators","fullscreen","play_music": return 1-current
 		"cough","quality": return posmod(current+step,3)
 		"volume","music": return clampi(current+5*step,0,100)
 		"sensitivity": return clampi(current+5*step,25,200)
@@ -187,7 +190,8 @@ func activate(index:int, step:int=1) -> void:
 				1: game.start_sniper_training()
 				2: game.start_operative_training()
 				3: training_routes = 1-training_routes
-				4: back()
+				4: training_venue = 1-training_venue
+				5: back()
 		"salon":
 			match index:
 				0: salon.choose(game,step)
@@ -311,6 +315,8 @@ func _input(e:InputEvent) -> void:
 					rows.insert(1,mode_row)
 					rows.erase(route_row)
 					rows.insert(2,route_row)
+					rows.erase(venue_row)
+					rows.insert(3,venue_row)
 					selection = rows[posmod(rows.find(selection)+(-1 if up else 1),rows.size())]
 				elif page=="home": selection = ORDER[posmod(ORDER.find(selection)+(-1 if up else 1),ORDER.size())]
 				else: selection = posmod(selection+(-1 if up else 1),count())
@@ -514,6 +520,7 @@ func option(i:int,key:String,value:int) -> void:
 	var sel := selection==i
 	var caption := str(value)
 	match key:
+		"venue": caption = "Лунная терраса" if value else "Особняк"
 		"routes": caption = "Случайные" if value else "Классика"
 		"mode": caption = "Контрразведка" if value else "Снайпер"
 		"quality": caption = ["Низкая","Средняя","Высокая"][value]
@@ -525,7 +532,7 @@ func option(i:int,key:String,value:int) -> void:
 		"minutes": caption += " мин"
 		"cough": caption = ["По облику","Мужской","Женский"][value]
 	var mid := box.get_center()
-	var half := 98 if key=="mode" else 60
+	var half := 98 if key in ["mode","venue"] else 60
 	var x := box.end.x-half-38
 	draw_rect(box,Color("214149") if sel else Color("122e3bee"))
 	if sel: draw_rect(Rect2(box.position,Vector2(3,box.size.y)),GOLD)
@@ -563,7 +570,7 @@ func lobby() -> void:
 	txt(o+Vector2(512,68),"ПРАВИЛА МАТЧА",18,GOLD)
 	txt(o+Vector2(752,68),"Версия  %02d" % duel.revision,14,SOFT,144,HORIZONTAL_ALIGNMENT_RIGHT)
 	for x in [50,512]: line(o+Vector2(x,101),o+Vector2(x+382,101),RULE)
-	txt(o+Vector2(50,139),"Особняк",17,SOFT)
+	txt(o+Vector2(50,139),"Счёт",17,SOFT)
 	var mine := 0 if duel.is_host else 1
 	txt(o+Vector2(145,139),"Вы   %d  :  %d   Соперник" % [duel.wins[mine],duel.wins[1-mine]],16,GOLD,283,HORIZONTAL_ALIGNMENT_RIGHT)
 	txt(o+Vector2(512,373),"ДОПРОСЫ",17,GOLD)
@@ -592,8 +599,7 @@ func lobby() -> void:
 	var help := "Детектор проверяет последний ответ."
 	if duel.config.calls==0: help = "Допросы в этом матче отключены."
 	elif duel.config.checks==0: help = "Допросы пройдут без детектора лжи."
-	txt(o+Vector2(50,449),"Вторые шаги меняются каждый раунд." if duel.config.routes else "Вторые шаги всегда одинаковые.",15,SOFT,383)
-	txt(o+Vector2(50,473),help,15,SOFT,383)
+	txt(o+Vector2(50,493),help,15,SOFT,383)
 	txt(o+Vector2(50,519),hint,15,CORAL if duel.error else MINT,383)
 	for i in RULES.size():
 		var key:String = RULES[i]
@@ -635,13 +641,14 @@ func _draw() -> void:
 		line(o+Vector2(0,429),o+Vector2(394,429),RULE)
 		if notice.is_empty(): txt(o+Vector2(0,631),HINTS[selection],15,SOFT,449)
 	elif page=="training":
-		txt(o+Vector2(0,192),"Тренировка",42)
-		txt(o+Vector2(1,229),"Выбери роль для одиночной игры",17,SOFT)
+		txt(o+Vector2(0,148),"Тренировка",42)
+		txt(o+Vector2(1,185),"Выбери роль для одиночной игры",17,SOFT)
 		role_card(0,"Шпион","Заверши пять цепочек из шести.","Освой маскировку без соперника.")
 		role_card(1,"Снайпер","Вычисли шпиона среди гостей.","За него играет бот.")
 		role_card(2,"Контрразведка","Оперативник против бота.","Камеры, охрана и допросы.")
 		option(3,"routes",training_routes)
-		button(4,"В главное меню")
+		option(4,"venue",training_venue)
+		button(5,"В главное меню")
 	elif page=="controls":
 		txt(o+Vector2(0,159),"Управление снайпером",28)
 		for i in 10:
@@ -680,7 +687,7 @@ func _draw() -> void:
 	if page=="home" and preload("res://src/archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.9.4",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.9.5",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)

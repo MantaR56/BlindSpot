@@ -18,7 +18,7 @@ static func build(h,environment:Environment) -> void:
 	h.box(Vector3(0,-29.3,4),Vector3(26,58,26),"tower")
 	h.box(Vector3(0,-59,4),Vector3(510,1,510),"tower")
 	for ring in 6:
-		var radius := 43.0+ring*30
+		var radius := (62.0 if h.terrace else 43.0)+ring*30
 		var count := int(TAU*radius/23)
 		for j in count:
 			var a := TAU*(j+rng.randf_range(-.12,.12))/count+ring*.47
@@ -26,6 +26,7 @@ static func build(h,environment:Environment) -> void:
 			var width := rng.randf_range(10,17)
 			var depth := rng.randf_range(10,15)
 			var top := rng.randf_range(-25,7)+ring*3
+			if h.terrace and ring<2 and p.z>0: top -= 12
 			if j%4==0: top += rng.randf_range(7,18)
 			h.box(p+Vector3.UP*(top-59)*.5,Vector3(width,top+59,depth),"tower")
 			for k in rng.randi_range(0,3):

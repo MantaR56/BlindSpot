@@ -29,11 +29,13 @@ const ROOMS := [
 	["Зимний сад",Rect2(-6,9,12,8),Vector2(0,10.72),"153c3e"],
 	["Музыкальный зал",Rect2(6,9,7,8),Vector2(9.5,13.35),"1b3046"]
 ]
+var terrace := false
 var canvas:Control
 var font:Font
 
 static func draw(hud,sim) -> void:
 	var plan := new()
+	plan.terrace = sim.house.terrace
 	plan.canvas = hud
 	plan.font = hud.font
 	plan.render(sim)
@@ -151,6 +153,9 @@ func walls(rects:Array) -> void:
 			continue
 		canvas.draw_rect(r.grow(1.3),Color("050f17"))
 		canvas.draw_rect(r,Color("dbbe8a"))
+	if terrace:
+		for i in 7: line(at(8.1+i*.4,-3.5),at(8.29+i*.4,-3.5),CORAL,2.4)
+		return
 	# Pale slots in the external walls denote the actual windows.
 	for side:int in [-1,1]:
 		for z in [-6,-2,2,6,11,15]:
@@ -180,6 +185,18 @@ func portal(p:Vector2,axis:Vector2,half:float) -> void:
 		line(a-axis*s*6+normal*5,a+normal*5,GOLD,1.5)
 
 func furniture() -> void:
+	if terrace:
+		for r in [5.1,4.85,3.8]: ring(at(0,4),r*PX,FINE,2)
+		for s in [-1,1]:
+			var center := at(9.5*s,5.55+s*9.95)
+			canvas.draw_rect(Rect2(center-Vector2(57,28),Vector2(114,56)),BRASS,false,1)
+			for z in [-6.0,1.25,8.85,15.95]: dot(at(s*12.18,z),6,MINT)
+			for z in [-5.6,4.2,12.7]:
+				canvas.draw_rect(Rect2(at(s*6,z)-Vector2(9,29),Vector2(18,58)),Color("337661"))
+	else: interior()
+	fixtures()
+
+func interior() -> void:
 	for side:int in [-1,1]:
 		var rug := Rect2(at(9.5*side-2.55,9.87),Vector2(5.1,6.32)*PX)
 		canvas.draw_rect(rug,Color("db93800e"))
@@ -219,6 +236,8 @@ func furniture() -> void:
 	for x in [-3.,0.,3.]:
 		canvas.draw_rect(Rect2(at(x-1.24,-8.7),Vector2(2.48,.21)*PX),BRASS)
 		canvas.draw_rect(Rect2(at(x-1.09,-8.7),Vector2(2.18,.16)*PX),Color("6d6453"))
+
+func fixtures() -> void:
 	for j in 7: dot(at(-11.+j*.33,-5.5),2.3,BRASS)
 	for j in 4:
 		canvas.draw_rect(Rect2(at(9.+j*.42,5.3),Vector2(7,9)),BRASS,false,1)
@@ -244,7 +263,7 @@ func furniture() -> void:
 		if j%7 in [1,2,4,5,6]: line(key+Vector2(2,3),key+Vector2(2,9),NIGHT,2.4)
 
 func title(label:String) -> void:
-	text(SIDE+6,76,"План особняка",31,IVORY)
+	text(SIDE+6,76,"Лунная терраса" if terrace else "План особняка",31,IVORY)
 	line(Vector2(SIDE+6,99),Vector2(1019,99),FINE)
 	diamond(Vector2(1019,99),3,GOLD)
 	text(SIDE+6,132,label,17,GOLD)
@@ -322,8 +341,8 @@ func spy_sheet(game) -> void:
 	text(SIDE+46,560,"Вы",15,IVORY)
 	conversation(Vector2(SIDE+156,555),12)
 	text(SIDE+179,560,"Беседа",15,IVORY)
-	line(Vector2(SIDE+8,595),Vector2(SIDE+32,595),GLASS,3)
-	text(SIDE+46,600,"Окна",15,IVORY)
+	line(Vector2(SIDE+8,595),Vector2(SIDE+32,595),BRASS if terrace else GLASS,3)
+	text(SIDE+46,600,"Перила" if terrace else "Окна",15,IVORY)
 	for j in 3:
 		line(Vector2(SIDE+144+j*9,591),Vector2(SIDE+150+j*9,599),CORAL,2.8)
 	text(SIDE+179,600,"Вход закрыт",15,IVORY)

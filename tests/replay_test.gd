@@ -20,6 +20,7 @@ func test():
 	root.add_child(game)
 	game.set_process(false)
 	game.set_physics_process(false)
+	game.front.training_venue = 1
 	game.start_training()
 	await physics_frame
 	for i in 90:
@@ -46,6 +47,7 @@ func test():
 		var frames = game.review.frames
 		game.home()
 		game.load_replay()
+		check(game.house.terrace)
 		check(game.review.loaded and game.review.frames==frames and game.review.aims[0].is_finite())
 		await process_frame
 		key(KEY_V)

@@ -31,7 +31,7 @@ static func setup(h) -> void:
 	envelope(h,Vector3(-9.49,.742,14.61),.38)
 	h.trace_group = 0
 	h.building_side = h.SOUTH
-	clock(h)
+	if not h.terrace: clock(h)
 	h.building_side = 1
 	observatory(h)
 	music(h)
@@ -154,6 +154,10 @@ static func observatory(h) -> void:
 
 # A gilded lyre on the wall leads to the cipher in the open score.
 static func music(h) -> void:
+	if not h.terrace: lyre(h)
+	score(h)
+
+static func lyre(h) -> void:
 	h.building_side = h.SOUTH
 	var p := Vector3(9.5,2.77,16.627)
 	lathe(h,p,[[0,1.99,.09,WOOD],[.051,1.955,.028,GOLD],[.085,1.85,.044,NIGHT]],Basis(SIDE,-PI*.5))
@@ -182,6 +186,8 @@ static func music(h) -> void:
 		rod(h,p+Vector3(x,.398,0),p+Vector3(x,-.602+x*x*.71,0),.014,"cove")
 		bead(h,p+Vector3(x,.448,0),Vector3(.041,.062,.041))
 	h.building_side = 1
+
+static func score(h) -> void:
 	# Shut the score at the music stand and move the slim bookmark.
 	h.trace_group = 5
 	var cover := Vector3(9.5,1.223,16.09)

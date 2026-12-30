@@ -24,6 +24,7 @@ func tick(count:int) -> void:
 func start() -> void:
 	for game in [host,watcher]:
 		root.add_child(game)
+		if game==host: game.front.training_venue = 1
 		game.start_training()
 		game.duel.local_tick(10)
 		game.set_process(false)
@@ -42,6 +43,7 @@ func start() -> void:
 		quit(1)
 		return
 	expect(not watcher.paused and watcher.player==null,"no player on viewer")
+	expect(watcher.house.terrace,"spectator loads terrace")
 	expect(watcher.people.size()==host.people.size(),"replicas")
 	var idx:int = host.stream.order.find(0)
 	for i in host.people.size():

@@ -253,7 +253,7 @@ func _draw() -> void:
 	if sim.duel.warmup>0 and (sim.in_match() or sim.screen=="training" and not sim.viewer):
 		var x := size.x*.5
 		draw_rect(Rect2(x-182,100,364,55),PANEL)
-		center(122,"ОСМОТР ОСОБНЯКА     /     %02d" % ceili(sim.duel.warmup),GOLD,16)
+		center(122,"%s     /     %02d" % ["ОСМОТР ТЕРРАСЫ" if sim.house.terrace else "ОСМОТР ОСОБНЯКА",ceili(sim.duel.warmup)],GOLD,16)
 		center(144,"Tab   План     ·     Задания и обвинения закрыты",MUTED,13)
 	sim.party.draw_speakers(self,sim)
 	if sim.in_match() and sim.duel.is_spy() and not sim.duel.config.mode:
@@ -332,7 +332,7 @@ func _draw() -> void:
 			tip.append(["","Сначала  ·  "+t.labels[t.destinations.find(i)]])
 		elif t.available(i) and t.final_left<0 and sim.duel.warmup<=0:
 			if i==t.PIANO: tip.append(["E","Три нажатия с паузами"])
-			elif i==t.WINDOW and not sim.facing_window: tip.append(["","Поверни камеру к окну"])
+			elif i==t.WINDOW and not sim.facing_window: tip.append(["","Посмотри на город" if sim.house.terrace else "Поверни камеру к окну"])
 			else: tip.append(["E","Удерживай   ·   "+t.labels[i]])
 	elif sim.social>=0: tip = [["F",sim.SOCIAL[sim.social][3]]]
 	elif sim.blocked_nearby(): tip = [["","Архив закрыт для гостей"]]
@@ -538,10 +538,10 @@ func menu() -> void:
 	line_at(50,428,info,CORAL if sim.stream.error else MINT,15)
 	line_at(448,66,"К А К   С М О Т Р Е Т Ь" if join else "У П Р А В Л Е Н И Е",GOLD,15)
 	draw_line(Vector2(448,89),Vector2(823,89),Color("ffffff33"))
-	var hints := [["WASD","Ходьба"],["Мышь","Поворот камеры"],["C  /  X","Беседа  /  стул"],["H  /  ПКМ","Круги  /  осмотреться"],["E","Задание по подсказке"],["F  /  Ctrl","Имитация  /  автопилот"],["Tab","План особняка"],["F3  /  F4","Статистика  /  замер FPS"]]
+	var hints := [["WASD","Ходьба"],["Мышь","Поворот камеры"],["C  /  X","Беседа  /  стул"],["H  /  ПКМ","Круги  /  осмотреться"],["E","Задание по подсказке"],["F  /  Ctrl","Имитация  /  автопилот"],["Tab","План карты"],["F3  /  F4","Статистика  /  замер FPS"]]
 	var note := ["Если прервать задание, шпион закашляется.","Повторить попытку можно через 1,25 с."]
 	if sim.scope and sim.duel.config.mode:
-		hints = [["WASD","Ходьба"],["Мышь","Осмотреться"],["T","Планшет"],["1–6","Камеры на планшете"],["G","Охрана и документы"],["F10","Вызвать на допрос"],[sim.controls.label(7),"Удерживать для обвинения"],["Tab","План особняка"]]
+		hints = [["WASD","Ходьба"],["Мышь","Осмотреться"],["T","Планшет"],["1–6","Камеры на планшете"],["G","Охрана и документы"],["F10","Вызвать на допрос"],[sim.controls.label(7),"Удерживать для обвинения"],["Tab","План карты"]]
 		note = ["Подойди к гостю на 3 м для допроса.","С планшета можно отмечать гостей."]
 	elif sim.scope:
 		var k = sim.controls

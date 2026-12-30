@@ -78,7 +78,7 @@ static func load_into(review) -> bool:
 		for point in points:
 			if not point.is_finite() or point.length_squared()>4096: return false
 		var data := file.get_buffer(packet_size)
-		if data.size()!=packet_size or data[4]!=count or (data[5]>>3)>2: return false
+		if data.size()!=packet_size or data[4]!=count or ((data[5]&~32)>>3)>2: return false
 		if version==OLD_MAGIC:
 			# BSV3 only recorded the swapped ring in flag bit 2.
 			if data.decode_u32(0)!=OLD_STREAM: return false
