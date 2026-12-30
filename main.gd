@@ -101,7 +101,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.6 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.7 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -713,6 +713,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 			run.record(a.pid,"room",room)
 		if prev!=a.action: run.record(a.pid,"action",a.action)
 
+	Actor.face_speakers(people,delta)
 	if practice or in_match(): duel.facts.observe(self)
 	review.sample(self,run.elapsed)
 

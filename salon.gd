@@ -5,8 +5,8 @@ const Model = preload("res://guest_model.gd")
 const LOOKS := [47,24,9,38,21,18,3,68,31,42,11,30,1,26,13,64,5,16,19,2,23,10,12,53]
 const ROLES := {18:"vip",19:"guard",20:"staff",21:"staff",22:"guard",23:"vip"}
 const TITLES := {"guest":"Гость","staff":"Персонал","guard":"Охрана","vip":"Почётный гость"}
-const ACTIONS := ["idle","talk","listen","inspect","drink","walk","cough","swap","bug","file","look","score","read","watch","wave"]
-const LABELS := ["Покой","Разговор","Слушает","Осмотр","Бокал","Ходьба","Кашель","Кольцо","Жучок","Досье","У окна","Шифр","Чтение","Часы","Приветствие"]
+const ACTIONS := ["idle","talk","listen","inspect","drink","walk","cough","swap","bug","file","look","score","read","watch","wave","replica","tune","stash","lamp","dial","mail"]
+const LABELS := ["Покой","Разговор","Слушает","Осмотр","Бокал","Ходьба","Кашель","Кольцо","Жучок","Досье","У окна","Шифр","Чтение","Часы","Приветствие","Копия","Радио","Портфель","Лампа","Диск","Письмо"]
 const STAGE := Vector3(0,0,1.75)
 var index := 0
 var action := 0
@@ -64,6 +64,7 @@ func update(game,dt:float) -> void:
 	spin += key_dir*dt*1.9
 	model.rotation.y = PI+spin
 	var pose:String = ACTIONS[action]
+	if pose in preload("res://training.gd").ACTS and fmod(time,3.8)>3.1: pose = "idle"
 	if pose=="cough" and fmod(time,3.8)>1.25: pose = "idle"
 	model.animate(time*7.77,1.48 if pose=="walk" else 0.0,pose,dt)
 	frame = lerpf(frame,distance,1.0-exp(-13*dt))

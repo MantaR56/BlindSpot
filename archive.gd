@@ -89,6 +89,7 @@ static func load_into(review) -> bool:
 			if version==V2 and data.decode_u32(0)!=0x34565342: return false
 			data.insert(11,0)
 			data.encode_u32(0,Audience.MAGIC)
+		if data.decode_u32(0)==0x35565342: data.encode_u32(0,Audience.MAGIC)
 		if data.decode_u32(0)!=Audience.MAGIC or data.decode_u16(10)>4095: return false
 		for off in range(Audience.HEADER,data.size(),Audience.ROW):
 			if data[off+9]>=Audience.ACTS.size() or data[off+10]>=Audience.ROLES.size() or data[off+13]>10: return false

@@ -181,3 +181,18 @@ func step(d:Vector2,delta:float) -> void:
 	var pace := get_real_velocity().length()
 	phase += pace*delta*5.25
 	body.animate(phase,pace,action,delta)
+
+# Use visible group membership only. Works with shuffled replicas and replay.
+static func face_speakers(people:Array,dt:float) -> void:
+	var speakers := {}
+	for a in people:
+		if a.hub>=0 and a.action in ["talk","sit_talk"]: speakers[a.hub] = a
+	if speakers.is_empty(): return
+	var blend := 1.0-exp(-8.*dt)
+	for a in people:
+		if not speakers.has(a.hub) or a.action not in ["listen","sit_listen"]: continue
+		var gap:Vector2 = speakers[a.hub].place-a.place
+		if gap.length_squared()<.01: continue
+		var angle := wrapf(atan2(-gap.x,-gap.y)-a.body.rotation.y,-PI,PI)
+		var head:Node3D = a.body.head
+		head.rotation.y = lerp_angle(head.rotation.y,clampf(angle,-.84,.84),blend)

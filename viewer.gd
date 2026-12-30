@@ -73,6 +73,7 @@ func animate(people:Array,dt:float) -> void:
 		a.phase = lerp_angle(a.phase,phases[i],weight)
 		if a.body.sound: a.body.sound.stream_paused = frozen
 		if not frozen and not finished: a.body.animate(a.phase,speeds[i],a.action,dt)
+	if not frozen and not finished: Actor.face_speakers(people,dt)
 
 func select(game,step:int) -> void:
 	if target>=0: game.people[target].body.visible = true

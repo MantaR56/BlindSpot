@@ -4,7 +4,7 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://audience.gd")
 const PORT := 28732
-const MAGIC := 0x38445342 # BSD8
+const MAGIC := 0x39445342 # BSD9
 const HEADER := 7
 const STATE_BYTES := 75
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW

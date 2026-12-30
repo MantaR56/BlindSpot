@@ -100,6 +100,7 @@ func apply_frame(game,r) -> void:
 		b.coughing = a.action.ends_with("cough")
 		b.clock = a.appearance*2.4+r.cursor-delta
 		b.animate(a.phase,lerpf(p[off+8],q[off+8],w)*.01,a.action,delta)
+	preload("res://actor.gd").face_speakers(game.people,.45 if jump else r.cursor-previous)
 	previous = r.cursor
 
 func update(game,review,dt:float) -> void:

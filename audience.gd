@@ -3,11 +3,11 @@ extends RefCounted
 # One-way protocol. No RPC, commands, scene paths or Variant deserialization.
 const PORT := 28731
 const LIMIT := 8
-const MAGIC := 0x35565342 # BSV5
+const MAGIC := 0x36565342 # BSV6
 const HEADER := 12
 const ROW := 14
 const RATE := 1.0/20.0
-const ACTS := ["idle","walk","listen","talk","drink","inspect","cough","swap","bug","file","look","score","read","watch","wave","sit","sit_talk","sit_listen","sit_note","sit_read","sit_cough"]
+const ACTS := ["idle","walk","listen","talk","drink","inspect","cough","swap","bug","file","look","score","read","watch","wave","sit","sit_talk","sit_listen","sit_note","sit_read","sit_cough","replica","tune","stash","lamp","dial","mail"]
 const ROLES := ["guest","staff","vip","guard"]
 var listener := TCPServer.new()
 var clients: Array[StreamPeerTCP] = []
