@@ -2,7 +2,7 @@ extends RefCounted
 
 # The host runs the lobby. The current spy runs the simulation and clock. Only public
 # actor rows go to the other player. No RPC, object decoding or client clock.
-const Audience = preload("res://audience.gd")
+const Audience = preload("res://src/audience.gd")
 const PORT := 28732
 const MAGIC := 0x41445342 # BSDA
 const HEADER := 7
@@ -77,7 +77,7 @@ func _reset_series() -> void:
 	for pair in [wins,shots,hits,best_ms]: pair.fill(0)
 
 const MARKS := ["Метка снята","Под наблюдением","Вне подозрений","Сброс всех меток"]
-const TASKS := preload("res://training.gd").JOBS
+const TASKS := preload("res://src/training.gd").JOBS
 var remote_notes := []
 var notes_sent := false
 var notes_done := false
@@ -119,7 +119,7 @@ func _log_page(data:PackedByteArray) -> bool:
 	notes_done = data[4]==1
 	return true
 
-const Testimony = preload("res://testimony.gd")
+const Testimony = preload("res://src/testimony.gd")
 const QUESTIONS = Testimony.QUESTIONS
 const ANSWER_SECONDS := 4.0
 var facts := Testimony.new()

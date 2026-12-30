@@ -6,7 +6,7 @@ extends RefCounted
 const FOIL := Color("f5bd61")
 const PEARL := Color("fff1d2")
 const INK := Color("241b24")
-const FACE_SHADER = preload("res://portrait.gdshader")
+const FACE_SHADER = preload("res://shaders/portrait.gdshader")
 static var cache := {}
 var points := PackedVector3Array()
 var normals := PackedVector3Array()

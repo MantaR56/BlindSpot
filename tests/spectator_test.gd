@@ -1,6 +1,6 @@
 extends SceneTree
-const Game = preload("res://main.tscn")
-const Audience = preload("res://audience.gd")
+const Game = preload("res://src/main.tscn")
+const Audience = preload("res://src/audience.gd")
 var failures := 0
 var host = Game.instantiate()
 var watcher = Game.instantiate()

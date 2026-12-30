@@ -2,7 +2,7 @@ extends RefCounted
 
 # The bot supplies the same movement and interaction inputs as a human spy.
 # The shared training simulation owns station checks, coughs and completion.
-const Training = preload("res://training.gd")
+const Training = preload("res://src/training.gd")
 const APPROACHES := [
 	[Vector2(0,-1.5),Vector2(0,-4.5)],
 	[Vector2(-9,-4),Vector2(-11,-4),Vector2(-10,-7)],

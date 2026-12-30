@@ -1,6 +1,6 @@
 extends Node3D
 # Conversation state is public. Joined and nearest are local controls only.
-const Actor = preload("res://actor.gd")
+const Actor = preload("res://src/actor.gd")
 var approach := -1
 var destination := Vector2.ZERO
 var remaining := 0.0
@@ -19,7 +19,7 @@ const TURN := 2.35
 
 func setup(house) -> void:
 	var material := ShaderMaterial.new()
-	material.shader = preload("res://conversation.gdshader")
+	material.shader = preload("res://shaders/conversation.gdshader")
 	for pos in house.circles:
 		var ring := MeshInstance3D.new()
 		var disc := PlaneMesh.new()

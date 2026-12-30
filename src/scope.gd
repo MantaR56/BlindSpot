@@ -1,6 +1,6 @@
 extends RefCounted
 
-const Outlines = preload("res://outlines.gd")
+const Outlines = preload("res://src/outlines.gd")
 const HOLD := .85
 const ARC := 2.0*PI
 const SIDE := 26.0+ARC
@@ -17,10 +17,10 @@ var optics := false
 var magnification := 1.0
 var outlines := Outlines.new()
 var aim := -1
-var journal := preload("res://observations.gd").new()
+var journal := preload("res://src/observations.gd").new()
 var marks := {}
 var cleared := {}
-var suspects := preload("res://suspects.gd").new()
+var suspects := preload("res://src/suspects.gd").new()
 var numbers := []
 
 func number(id:int) -> int:

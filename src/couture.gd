@@ -83,7 +83,7 @@ func join(a:int,b:int,c:int,d:int,flip:=false) -> void:
 func bake(label:String) -> void:
 	if not material:
 		material = ShaderMaterial.new()
-		material.shader = preload("res://tailoring.gdshader")
+		material.shader = preload("res://shaders/tailoring.gdshader")
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points

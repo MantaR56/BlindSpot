@@ -2,7 +2,7 @@ extends RefCounted
 
 # A single offscreen contact sheet, refreshed only when the visible rows change.
 # Its models share the geometry cache but never enter the match's physics world.
-const Model = preload("res://guest_model.gd")
+const Model = preload("res://src/guest_model.gd")
 const ROWS := 5
 const PIXELS := 112
 const SPAN := .66

@@ -1,7 +1,7 @@
 extends SceneTree
 
-const Testimony = preload("res://testimony.gd")
-const Training = preload("res://training.gd")
+const Testimony = preload("res://src/testimony.gd")
+const Training = preload("res://src/training.gd")
 var failures := 0
 
 func expect(ok:bool,label:String) -> void:

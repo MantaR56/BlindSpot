@@ -4,7 +4,7 @@ extends RefCounted
 const MIDNIGHT := "101726"
 const AMBER := "f7bc6c"
 const BRONZE := "694121"
-const TRIM = preload("res://estate_trim.gdshader")
+const TRIM = preload("res://shaders/estate_trim.gdshader")
 const GLASS := ["crystal","cove","curtain","ice"]
 
 static func trim(mode:int) -> ShaderMaterial:

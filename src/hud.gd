@@ -222,7 +222,7 @@ func _draw() -> void:
 		center(144,"Tab   План     ·     Задания и обвинения закрыты",MUTED,13)
 	sim.party.draw_speakers(self,sim)
 	if sim.in_match() and sim.duel.is_spy():
-		preload("res://aim.gd").draw(self,sim.camera,sim.duel.aim,sim.duel.origin)
+		preload("res://src/aim.gd").draw(self,sim.camera,sim.duel.aim,sim.duel.origin)
 	if sim.scope:
 		var final:bool = sim.duel.final_phase
 		var timer := ceili(sim.duel.final_left if final else sim.duel.time_left)
@@ -512,7 +512,7 @@ func menu() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 func plan() -> void:
-	preload("res://floor_plan.gd").draw(self,sim)
+	preload("res://src/floor_plan.gd").draw(self,sim)
 
 const INTERVIEW_SIZE := Vector2(1056,604)
 const RELEASE_BUTTON := Rect2(777,539,239,43)

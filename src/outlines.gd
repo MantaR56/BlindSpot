@@ -3,7 +3,7 @@ extends RefCounted
 # A second camera sees the same animated meshes, but no walls, other guests,
 # contact shadows or HUD. The main camera still draws the scene normally.
 const LAYER_NUMBER := 17
-const EDGE = preload("res://outlines.gdshader")
+const EDGE = preload("res://shaders/outlines.gdshader")
 var mask:SubViewport
 var lens:Camera3D
 var overlay:TextureRect

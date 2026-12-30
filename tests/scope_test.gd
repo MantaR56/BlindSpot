@@ -1,6 +1,6 @@
 extends SceneTree
 # Exercise the real map, collision layers and animated guest bodies.
-var game = preload("res://main.tscn").instantiate()
+var game = preload("res://src/main.tscn").instantiate()
 var failures := 0
 
 func _initialize() -> void:
@@ -39,7 +39,7 @@ func test() -> void:
 	var layers:int = cam.cull_mask
 	game.controls.keys = game.controls.DEFAULTS.duplicate()
 	s.setup(game)
-	var laser = preload("res://aim.gd")
+	var laser = preload("res://src/aim.gd")
 	var beam = laser.projected(cam,game.hud.size,cam.to_global(Vector3(-20,0,-1)),cam.to_global(Vector3(20,0,-1)))
 	expect(beam.size()==2 and beam[0].x<1 and beam[1].x>game.hud.size.x-1,"laser clips to viewport preserving direction")
 	expect(laser.projected(cam,game.hud.size,cam.to_global(Vector3(0,0,1)),cam.to_global(Vector3(1,0,2))).is_empty(),"beam behind camera")

@@ -1,7 +1,7 @@
 extends SceneTree
 
-const Duel = preload("res://duel.gd")
-const Audience = preload("res://audience.gd")
+const Duel = preload("res://src/duel.gd")
+const Audience = preload("res://src/audience.gd")
 var host := Duel.new()
 var guest := Duel.new()
 var failures := 0

@@ -1,7 +1,7 @@
 extends SceneTree
-const Model = preload("res://guest_model.gd")
-const Jobs = preload("res://training.gd")
-const Stream = preload("res://audience.gd")
+const Model = preload("res://src/guest_model.gd")
+const Jobs = preload("res://src/training.gd")
+const Stream = preload("res://src/audience.gd")
 var failures := 0
 
 func expect(ok:bool,label:String) -> void:

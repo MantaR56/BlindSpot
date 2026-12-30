@@ -5,10 +5,10 @@ var walls: Array[Rect2] = []
 var seats: Array[Dictionary] = []
 var batches := {}
 var batch_shapes := {}
-const FABRIC = preload("res://estate_fabric.gdshader")
-const PANORAMA = preload("res://estate_panoramas.gdshader")
-const DETAIL = preload("res://estate_detail.gd")
-const DECOR = preload("res://estate_decor.gd")
+const FABRIC = preload("res://shaders/estate_fabric.gdshader")
+const PANORAMA = preload("res://shaders/estate_panoramas.gdshader")
+const DETAIL = preload("res://src/estate_detail.gd")
+const DECOR = preload("res://src/estate_decor.gd")
 const SURFACES := {
 	"ceiling":[7,"152238"], "panels":[8,"4b2019"],
 	"oak": [0,"9f6442"], "runner": [1,"751934"], "silk": [2,"155054"],
@@ -122,14 +122,14 @@ func finish_material(dye:String) -> Material:
 		return DETAIL.trim(1+DETAIL.GLASS.find(dye))
 	if dye=="shade":
 		var shade := ShaderMaterial.new()
-		shade.shader = preload("res://estate_shade.gdshader")
+		shade.shader = preload("res://shaders/estate_shade.gdshader")
 		return shade
 	if dye in ["tower","beacon","sky"]:
 		var custom := ShaderMaterial.new()
 		if dye=="sky":
-			custom.shader = preload("res://estate_glass.gdshader")
+			custom.shader = preload("res://shaders/estate_glass.gdshader")
 		else:
-			custom.shader = preload("res://estate_towers.gdshader")
+			custom.shader = preload("res://shaders/estate_towers.gdshader")
 			custom.set_shader_parameter("beacon",dye=="beacon")
 		return custom
 	if dye in SURFACES or dye=="vista":
@@ -254,7 +254,7 @@ func setup() -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("ffe6cf")
 	e.ambient_light_energy = .54
-	preload("res://estate_city.gd").build(self,e)
+	preload("res://src/estate_city.gd").build(self,e)
 	env.environment = e
 	add_child(env)
 	var sun := DirectionalLight3D.new()
@@ -387,7 +387,7 @@ func setup() -> void:
 		walls.append(Rect2(p-Vector2(.255,.265),Vector2(.51,.53)))
 		spot(p-Vector2(0,1.32),targets[5],"visit")
 	for x in [-.54,.54]: spot(Vector2(x,15.72),targets[3],"look")
-	preload("res://reception_decor.gd").setup(self)
+	preload("res://src/reception_decor.gd").setup(self)
 	cornice()
 	bake()
 	for restricted in [false,true]:

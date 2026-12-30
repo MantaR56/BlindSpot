@@ -2,7 +2,7 @@
 
 В особняке идёт приём. Шпион выполняет заданное в лобби число цепочек, а снайпер пытается узнать его среди гостей. Можно тренироваться одному, сыграть вдвоём по локальной сети или присоединиться зрителем.
 
-[План разработки](ROADMAP.md)
+[Релизы](https://github.com/MantaR56/BlindSpot/releases) · [Скачать проект Godot](https://github.com/MantaR56/BlindSpot/archive/refs/heads/main.zip) · [План разработки](docs/ROADMAP.md)
 
 ## Первые 10 секунд
 
@@ -217,8 +217,8 @@ godot -- --watch=127.0.0.1
 ## Автотесты
 
 ```bash
-godot --headless --script smoke.gd -- --npc=30 --seed=42
-godot --headless --script spectator_test.gd -- --npc=30 --seed=42
+godot --headless --script tests/smoke.gd -- --npc=30 --seed=42
+godot --headless --script tests/spectator_test.gd -- --npc=30 --seed=42
 godot --headless --script tests/practice_test.gd -- --npc=8 --seed=42
 godot --headless --script tests/scope_test.gd -- --npc=8 --seed=42
 godot --headless --script tests/reception_test.gd -- --npc=8 --seed=42
@@ -229,4 +229,4 @@ godot --headless --script tests/session_test.gd -- --npc=30 --seed=42
 
 Успешный тест заканчивается строкой с `failures=0`. Заверши собственный матч перед проверкой переходов между экранами, так как последний тест использует игровые порты. Для измерения FPS запускай обычное окно игры.
 
-[Игровой дизайн](GDD.md) · [Технический проект](TDD.md)
+[Игровой дизайн](docs/GDD.md) · [Технический проект](docs/TDD.md)

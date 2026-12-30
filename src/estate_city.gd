@@ -4,7 +4,7 @@ extends RefCounted
 static func build(h,environment:Environment) -> void:
 	var sky := Sky.new()
 	var dusk := ShaderMaterial.new()
-	dusk.shader = preload("res://estate_dusk.gdshader")
+	dusk.shader = preload("res://shaders/estate_dusk.gdshader")
 	sky.sky_material = dusk
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	environment.sky = sky

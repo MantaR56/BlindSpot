@@ -1,7 +1,7 @@
 extends CharacterBody3D
 
-const Model = preload("res://guest_model.gd")
-const Estate = preload("res://estate.gd")
+const Model = preload("res://src/guest_model.gd")
+const Estate = preload("res://src/estate.gd")
 const HABITS := ["talk","inspect","idle","drink"]
 var body := Model.new()
 var appearance: int

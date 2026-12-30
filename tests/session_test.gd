@@ -1,6 +1,6 @@
 extends SceneTree
 # Integration: use actual menu actions, two live scenes and independent TCP endpoints.
-const Game = preload("res://main.tscn")
+const Game = preload("res://src/main.tscn")
 var spy = Game.instantiate()
 var sniper = Game.instantiate()
 var failures := 0
@@ -180,7 +180,7 @@ func test() -> void:
 	expect(spy.viewer!=null and spy.player==null and sniper.player!=null,"swapped player scenes")
 	if not sniper.player: quit(1); return
 	expect(spy.duel.spy_index==-1 and not sniper.stream.listener.is_listening(),"host sees public snapshots only")
-	var audience = preload("res://audience.gd").new()
+	var audience = preload("res://src/audience.gd").new()
 	audience.join("127.0.0.1")
 	var packet := PackedByteArray()
 	for i in 20:

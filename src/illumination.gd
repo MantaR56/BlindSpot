@@ -47,7 +47,7 @@ func setup(house:Node3D) -> void:
 	add_child(wash)
 	var surface := ColorRect.new()
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grade.shader = preload("res://nocturne.gdshader")
+	grade.shader = preload("res://shaders/nocturne.gdshader")
 	surface.material = grade
 	wash.add_child(surface)
 	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -1,8 +1,8 @@
 extends RefCounted
 
-const Archive = preload("res://archive.gd")
-var cinema := preload("res://replay_camera.gd").new()
-var recorder := preload("res://audience.gd").new()
+const Archive = preload("res://src/archive.gd")
+var cinema := preload("res://src/replay_camera.gd").new()
+var recorder := preload("res://src/audience.gd").new()
 var poses := []
 var aims := []
 var spatial := false

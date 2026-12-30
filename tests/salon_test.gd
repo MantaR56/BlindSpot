@@ -1,6 +1,6 @@
 extends SceneTree
 
-var game = preload("res://main.tscn").instantiate()
+var game = preload("res://src/main.tscn").instantiate()
 var failures := 0
 
 func _initialize() -> void:

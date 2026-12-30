@@ -1,7 +1,7 @@
 extends Node3D
-const Portrait = preload("res://portrait.gd")
-const Couture = preload("res://couture.gd")
-const Props = preload("res://gesture_props.gd")
+const Portrait = preload("res://src/portrait.gd")
+const Couture = preload("res://src/couture.gd")
+const Props = preload("res://src/gesture_props.gd")
 const PALM := Vector3(0,-.331,-.064)
 var sitting := 0.0
 var action_time := 0.0
@@ -52,7 +52,7 @@ func setup(variant: int, role: String) -> void:
 		contact = PlaneMesh.new()
 		contact.size = Vector2(.92,.73)
 		var ink := ShaderMaterial.new()
-		ink.shader = preload("res://footprint.gdshader")
+		ink.shader = preload("res://shaders/footprint.gdshader")
 		contact.material = ink
 	var shade := MeshInstance3D.new()
 	shade.mesh = contact
@@ -62,7 +62,7 @@ func setup(variant: int, role: String) -> void:
 
 func cough_path() -> String:
 	var use_female := cough_mode==Cough.FEMALE or (cough_mode==Cough.AUTO and female)
-	return "res://audio/cough_f.wav" if use_female else "res://cough.wav"
+	return "res://audio/cough_f.wav" if use_female else "res://audio/cough.wav"
 
 func animate(phase: float, speed: float, action: String, delta: float) -> void:
 	clock += delta

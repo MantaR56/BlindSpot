@@ -1,7 +1,7 @@
 extends RefCounted
 
 # A separate display model, never registered with the simulation or network.
-const Model = preload("res://guest_model.gd")
+const Model = preload("res://src/guest_model.gd")
 const LOOKS := [47,24,9,38,21,18,3,68,31,42,11,30,1,26,13,64,5,16,19,2,23,10,12,53]
 const ROLES := {18:"vip",19:"guard",20:"staff",21:"staff",22:"guard",23:"vip"}
 const TITLES := {"guest":"Гость","staff":"Персонал","guard":"Охрана","vip":"Почётный гость"}
@@ -26,7 +26,7 @@ func open(game) -> void:
 		var quad := QuadMesh.new()
 		quad.size = Vector2(2,2)
 		var mat := ShaderMaterial.new()
-		mat.shader = preload("res://focus.gdshader")
+		mat.shader = preload("res://shaders/focus.gdshader")
 		mat.render_priority = 120
 		quad.material = mat
 		backdrop.mesh = quad
@@ -64,7 +64,7 @@ func update(game,dt:float) -> void:
 	spin += key_dir*dt*1.9
 	model.rotation.y = PI+spin
 	var pose:String = ACTIONS[action]
-	if pose in preload("res://training.gd").ACTS and fmod(time,3.8)>3.1: pose = "idle"
+	if pose in preload("res://src/training.gd").ACTS and fmod(time,3.8)>3.1: pose = "idle"
 	if pose=="cough" and fmod(time,3.8)>1.25: pose = "idle"
 	model.animate(time*7.77,1.48 if pose=="walk" else 0.0,pose,dt)
 	frame = lerpf(frame,distance,1.0-exp(-13*dt))

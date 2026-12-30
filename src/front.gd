@@ -12,13 +12,13 @@ const RULE := Color("f6cb8052")
 const HOME := ["Тренировка","Создать лобби","Войти в лобби","Стать зрителем","Настройки","Выход"]
 const HINTS := ["Попробуй обе роли в одиночной игре.","Играй за шпиона и пригласи снайпера по сети.","Найди шпиона с позиции снайпера.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
 const PREFS := ["npc","quality","sensitivity","volume","music","play_music","fullscreen"]
-const RULES = preload("res://duel.gd").KEYS
+const RULES = preload("res://src/duel.gd").KEYS
 const EXIT_LOBBY := 7
 const ADDRESS_ROW := 8
 const LABELS := {"chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
 var game
 const ORDER := [0,1,2,3,6,4,5]
-var salon := preload("res://salon.gd").new()
+var salon := preload("res://src/salon.gd").new()
 var page := "home"
 var capture := -1
 var selection := 0
@@ -306,7 +306,7 @@ func _gui_input(e:InputEvent) -> void:
 	if capture>=0: return
 	if not game or not is_visible_in_tree(): return
 	if not (e is InputEventMouseMotion or e is InputEventMouseButton): return
-	if page=="home" and preload("res://archive.gd").exists() and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and Rect2(left()+Vector2(0,657),Vector2(303,42)).has_point(e.position):
+	if page=="home" and preload("res://src/archive.gd").exists() and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and Rect2(left()+Vector2(0,657),Vector2(303,42)).has_point(e.position):
 		accept_event()
 		game.load_replay()
 		return
@@ -637,7 +637,7 @@ func _draw() -> void:
 	if notice: txt(o+Vector2(0,631),notice,15,CORAL,471)
 	line(o+Vector2(0,656),o+Vector2(394,656),RULE)
 	var keys := "↑ ↓    Выбор     ·     Enter    ОК     ·     Esc    Назад"
-	if page=="home" and preload("res://archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
+	if page=="home" and preload("res://src/archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
 	txt(o+Vector2(319,684),"0.8.8",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)

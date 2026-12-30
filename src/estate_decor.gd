@@ -1,5 +1,5 @@
 extends RefCounted
-const Detail = preload("res://estate_detail.gd")
+const Detail = preload("res://src/estate_detail.gd")
 
 # Everything except the small number of local lights and room signs joins
 # the estate's shared batches. Dimensions and anchors are in metres.

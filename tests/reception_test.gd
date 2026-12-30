@@ -1,6 +1,6 @@
 extends SceneTree
 # Exercise the new route and the public replica without marking goals by hand.
-const Game = preload("res://main.tscn")
+const Game = preload("res://src/main.tscn")
 var host = Game.instantiate()
 var replica = Game.instantiate()
 var failures := 0

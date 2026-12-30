@@ -1,6 +1,6 @@
 extends RefCounted
-const Stream = preload("res://audience.gd")
-const Actor = preload("res://actor.gd")
+const Stream = preload("res://src/audience.gd")
+const Actor = preload("res://src/actor.gd")
 var target := -1
 var frozen := false
 var finished := false

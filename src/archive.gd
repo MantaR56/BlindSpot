@@ -1,7 +1,7 @@
 extends RefCounted
 
 # A replay contains data only. No Variant deserialization or resource paths.
-const Audience = preload("res://audience.gd")
+const Audience = preload("res://src/audience.gd")
 const PATH := "user://last.bsr"
 const MAGIC := 0x33525342
 const V2 := 0x32525342 # BSR2

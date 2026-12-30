@@ -1,20 +1,20 @@
 extends Node3D
-const Estate = preload("res://estate.gd")
-const Actor = preload("res://actor.gd")
-const Training = preload("res://training.gd")
-const Hud = preload("res://hud.gd")
-const Audience = preload("res://audience.gd")
-const Viewer = preload("res://viewer.gd")
-const Front = preload("res://front.gd")
-const Duel = preload("res://duel.gd")
-const Scope = preload("res://scope.gd")
+const Estate = preload("res://src/estate.gd")
+const Actor = preload("res://src/actor.gd")
+const Training = preload("res://src/training.gd")
+const Hud = preload("res://src/hud.gd")
+const Audience = preload("res://src/audience.gd")
+const Viewer = preload("res://src/viewer.gd")
+const Front = preload("res://src/front.gd")
+const Duel = preload("res://src/duel.gd")
+const Scope = preload("res://src/scope.gd")
 var duel := Duel.new()
 var in_dialogue := false
-var audio := preload("res://reception_audio.gd").new()
-var controls := preload("res://sniper_keys.gd").new()
-var review := preload("res://review.gd").new()
+var audio := preload("res://src/reception_audio.gd").new()
+var controls := preload("res://src/sniper_keys.gd").new()
+var review := preload("res://src/review.gd").new()
 var scope:Scope
-const SpyBot = preload("res://spy_bot.gd")
+const SpyBot = preload("res://src/spy_bot.gd")
 var practice:SpyBot
 var front := Front.new()
 var addresses := PackedStringArray()
@@ -27,7 +27,7 @@ var zoom := 4.0
 var orbit := 0.0
 var looking := false
 var house := Estate.new()
-var lighting := preload("res://illumination.gd").new()
+var lighting := preload("res://src/illumination.gd").new()
 var run := Training.new()
 var people: Array[Actor] = []
 var player: Actor
@@ -45,7 +45,7 @@ const SOCIAL := [
 	[Vector2(9.5,16.3),2.32,"inspect","Посмотреть ноты"]
 ]
 var social := -1
-var party := preload("res://conversations.gd").new()
+var party := preload("res://src/conversations.gd").new()
 var facing_window := false
 var cover_facing := Vector2.ZERO
 var paused := false
@@ -127,7 +127,7 @@ func reset_world(count:int,as_sniper:=false) -> void:
 	in_dialogue = false
 	if review.spatial: review.cinema.leave(self)
 	practice = SpyBot.new() if as_sniper else null
-	review = preload("res://review.gd").new()
+	review = preload("res://src/review.gd").new()
 	if scope: scope.close(self)
 	party.reset()
 	house.occupied_hubs.clear()
@@ -209,7 +209,7 @@ func reset_world(count:int,as_sniper:=false) -> void:
 	if practice or in_match(): duel.facts.observe(self)
 
 func load_replay() -> void:
-	var saved := preload("res://review.gd").new()
+	var saved := preload("res://src/review.gd").new()
 	if not saved.Archive.load_into(saved):
 		front.notice = "Нет сохранённого повтора или файл повреждён"
 		front.queue_redraw()
@@ -597,7 +597,7 @@ func camera_tick(delta:float) -> void:
 		if not looking: orbit = lerpf(orbit,0,1.0-exp(-12*delta))
 	if scope:
 		scope.update(self,delta)
-		if viewer or practice: duel.send_aim(preload("res://aim.gd").point(self),camera.global_position)
+		if viewer or practice: duel.send_aim(preload("res://src/aim.gd").point(self),camera.global_position)
 		if practice and end_screen() and not paused: pause_game(true)
 		return
 	var back := Vector3.BACK.rotated(Vector3.RIGHT,pitch).rotated(Vector3.UP,yaw+orbit)

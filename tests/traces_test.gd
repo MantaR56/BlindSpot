@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Game = preload("res://main.tscn")
+const Game = preload("res://src/main.tscn")
 var game = Game.instantiate()
 var replica = Game.instantiate()
 var failures := 0
