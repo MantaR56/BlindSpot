@@ -101,7 +101,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.8.8 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.8.9 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -439,10 +439,13 @@ func _input(e:InputEvent) -> void:
 			if key>=KEY_KP_1 and key<=KEY_KP_9: key = KEY_1+key-KEY_KP_1
 			if scope:
 				if key==KEY_F10: duel.release_guest()
+				elif key==KEY_ENTER or key==KEY_KP_ENTER: hud.check_latest()
 				elif key>=KEY_1 and key<=KEY_9: duel.ask(key-KEY_1)
 			elif key in [KEY_1,KEY_2]: duel.choose(int(key==KEY_1))
-		elif e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
-			hud.interview_click(e.position)
+		elif e is InputEventMouseButton and e.pressed:
+			if e.button_index==MOUSE_BUTTON_LEFT: hud.interview_click(e.position)
+			elif e.button_index==MOUSE_BUTTON_WHEEL_UP: hud.scroll_answers(1)
+			elif e.button_index==MOUSE_BUTTON_WHEEL_DOWN: hud.scroll_answers(-1)
 		hud.queue_redraw()
 		get_viewport().set_input_as_handled()
 		return
@@ -737,6 +740,7 @@ func _process(delta:float) -> void:
 	if screen=="front": return
 	if in_dialogue!=(duel.interview>=0):
 		in_dialogue = duel.interview>=0
+		hud.answer_scroll = 0
 		looking = false
 		if scope:
 			scope.cancel()

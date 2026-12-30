@@ -515,6 +515,17 @@ func plan() -> void:
 	preload("res://src/floor_plan.gd").draw(self,sim)
 
 const INTERVIEW_SIZE := Vector2(1056,604)
+const CHECK_BUTTON := Rect2(371,539,383,43)
+const ANSWER_ROWS := 7
+var answer_scroll := 0
+var answer_count := 0
+
+func scroll_answers(step:int) -> void:
+	answer_scroll = clampi(answer_scroll+step,0,maxi(0,sim.duel.history.size()-ANSWER_ROWS))
+
+func check_latest() -> void:
+	if answer_scroll==0 and sim.scope: sim.duel.check_answer()
+
 const RELEASE_BUTTON := Rect2(777,539,239,43)
 
 func question_box(i:int) -> Rect2:
@@ -531,6 +542,7 @@ func interview_click(pos:Vector2) -> void:
 	if sim.scope:
 		if RELEASE_BUTTON.has_point(p):
 			d.release_guest()
+		elif CHECK_BUTTON.has_point(p): check_latest()
 		elif not pending and d.interview_left>=4:
 			for i in d.QUESTIONS.size():
 				if question_box(i).has_point(p): d.ask(i)
@@ -559,7 +571,7 @@ func interview_panel() -> void:
 	line_at(562,55,"Осталось вызовов   %d" % d.calls_left,MUTED,16)
 	line_at(938,58,"%02d с" % ceili(d.interview_left),CORAL if d.interview_left<6 else MINT,26)
 	draw_rect(Rect2(40,80,976,3),Color("334253"))
-	draw_rect(Rect2(40,80,976*d.interview_left/d.INTERVIEW_SECONDS,3),GOLD)
+	draw_rect(Rect2(40,80,976*d.interview_left/d.config.duration,3),GOLD)
 	line_at(40,117,"ВОПРОСЫ    /    С НАЧАЛА РАУНДА",GOLD,14)
 	for i in d.QUESTIONS.size():
 		var box := question_box(i)
@@ -572,11 +584,21 @@ func interview_panel() -> void:
 	line_at(562,117,"ПРОТОКОЛ",GOLD,14)
 	if d.history.is_empty():
 		line_at(562,158,"Ответов пока нет",MUTED,16)
-	for i in d.history.size():
+	if answer_count!=d.history.size():
+		answer_scroll = 0
+		answer_count = d.history.size()
+	var last := answer_count-answer_scroll
+	var first := maxi(0,last-ANSWER_ROWS)
+	if answer_count>ANSWER_ROWS:
+		line_at(743,117,"Колесо мыши    %d–%d из %d" % [first+1,last,answer_count],MUTED,14)
+	for i in range(first,last):
 		var item = d.history[i]
-		var y:int = 157+i*30
+		var y:int = 157+(i-first)*30
 		line_at(562,y,str(item[0]+1),GOLD,14)
 		line_at(590,y,d.QUESTIONS[item[0]],LIGHT,14)
+		if sim.scope and d.verified.has(i):
+			var truth:bool = d.verified[i]==1
+			line_at(882,y,"Правда" if truth else "Ложь",MINT if truth else CORAL,14)
 		line_at(973,y,"Да" if item[1]==1 else "Нет",MINT,15)
 	draw_line(Vector2(562,365),Vector2(1014,365),Color("ffffff33"))
 	if sim.scope:
@@ -610,6 +632,22 @@ func interview_panel() -> void:
 	elif d.interview_left<4: hint = "На новый вопрос не хватит времени"
 	elif can_ask: hint = "1–9    Задать вопрос"
 	line_at(40,566,hint,MINT,17)
-	line_at(466,566,"Время матча остановлено" if sim.scope else spy_clock()+"  ·  Пауза",MUTED,15)
+	if sim.scope:
+		var active:bool = d.can_check() and answer_scroll==0
+		var caption := "Детектор отключён"
+		var ink := MUTED
+		if d.config.checks>0:
+			caption = "Проверок осталось   %d" % d.checks_left
+			if answer_scroll>0: caption = "Прокрутите к последнему ответу"
+			elif d.verdict>=0:
+				ink = MINT if d.verdict==1 else CORAL
+				caption = ("Правда" if d.verdict==1 else "Ложь")+"    ·    "+caption
+			elif active:
+				ink = GOLD
+				caption = "Enter    Проверить ответ    ·    %d из %d" % [d.checks_left,d.config.checks]
+		draw_rect(CHECK_BUTTON,Color("284855") if active and CHECK_BUTTON.has_point(mouse) else Color("182b3c"))
+		line_at(391,566,caption,ink,16)
+	else:
+		line_at(466,566,spy_clock()+"  ·  Пауза",MUTED,15)
 	if pending: draw_rect(Rect2(40,578,280*clampf(d.answer_left/4.0,0,1),2),MINT)
 	draw_set_transform(Vector2.ZERO)

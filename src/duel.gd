@@ -4,20 +4,20 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://src/audience.gd")
 const PORT := 28732
-const MAGIC := 0x41445342 # BSDA
+const MAGIC := 0x42445342 # BSDB
 const HEADER := 7
-const STATE_BYTES := 76
+const STATE_BYTES := 82
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 49152
 const TIMEOUT := 8.0
-const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5}
-const KEYS := ["npc","minutes","attempts","spectators","cough","chains"]
-const RULE_OFFSETS := [8,9,10,11,12,75]
-const LOW := [8,1,1,0,0,1]
-const HIGH := [60,30,5,1,2,6]
+const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5,"calls":2,"duration":60,"checks":2,"lies":1}
+const KEYS := ["npc","minutes","attempts","spectators","cough","chains","calls","duration","checks","lies"]
+const RULE_OFFSETS := [8,9,10,11,12,75,76,77,78,79]
+const LOW := [8,1,1,0,0,1,0,30,0,0]
+const HIGH := [60,30,5,1,2,6,4,60,4,1]
 const PHASES := ["lobby","playing","result"]
 const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
-enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST, ASK }
+enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST, ASK, CHECK_ANSWER }
 
 var phase := "idle"
 var is_host := false
@@ -40,12 +40,12 @@ var reason := ""
 var spy_index := -1
 var last_miss := -1
 const PREVIEW := 10.0
-const INTERVIEW_SECONDS := 30.0
-const CALLS := 2
 var warmup := PREVIEW
 var interview := -1
 var interview_left := 0.0
-var calls_left := CALLS
+var calls_left:int = DEFAULTS.calls
+var checks_left := 0
+var verdict := -1
 var origin := Vector3.INF
 var aim := Vector3.INF
 var _aim_delay := 0.0
@@ -130,15 +130,19 @@ var choice := -1
 var answer_truth := false
 var answer_left := 0.0
 var history := []
+var verified := {}
 var _fallback := 0
 
 func _reset_dialogue() -> void:
+	checks_left = 0
+	verdict = -1
 	question = -1
 	reply = -1
 	choice = -1
 	answer_truth = false
 	answer_left = 0.0
 	history.clear()
+	verified.clear()
 
 func ask(q:int) -> void:
 	if interview<0 or answer_left>0 or interview_left<ANSWER_SECONDS or q<0 or q>=QUESTIONS.size(): return
@@ -151,11 +155,29 @@ func _ask(q:int) -> void:
 	if interview<0 or answer_left>0 or interview_left<ANSWER_SECONDS or q<0 or q>=QUESTIONS.size(): return
 	var id:int = interview if phase=="practice" or public_order.is_empty() else public_order[interview]
 	question = q
+	verdict = -1
 	reply = -1
 	choice = -1
 	answer_left = ANSWER_SECONDS
 	answer_truth = facts.truth(id,q)
-	_fallback = int(facts.npc_answer(id,q))
+	_fallback = int(facts.npc_answer(id,q) if config.lies==1 else answer_truth)
+	_state()
+
+func can_check() -> bool:
+	return interview>=0 and checks_left>0 and verdict<0 and reply>=0 and answer_left<=0 and not history.is_empty()
+
+func check_answer() -> void:
+	if not can_check(): return
+	if phase=="practice": _check_answer()
+	elif phase=="playing" and not is_spy():
+		# A 60-second interview fits at most 15 complete four-second answers.
+		_command(CHECK_ANSWER,interview,calls_left*16+history.size())
+
+func _check_answer() -> void:
+	if not can_check(): return
+	checks_left -= 1
+	verdict = int(reply==int(answer_truth))
+	verified[history.size()-1] = verdict
 	_state()
 
 func choose(value:int) -> void:
@@ -171,7 +193,7 @@ func _clear_match() -> void:
 	warmup = PREVIEW
 	interview = -1
 	interview_left = 0.0
-	calls_left = CALLS
+	calls_left = config.calls
 	origin = Vector3.INF
 	remote_notes.clear()
 	notes_sent = false
@@ -209,12 +231,12 @@ func _drop() -> void:
 func close() -> void:
 	listener.stop()
 	_drop()
+	config = DEFAULTS.duplicate()
 	_clear_match()
 	phase = "idle"
 	is_host = false
 	error = ""
 	addresses.clear()
-	config = DEFAULTS.duplicate()
 	revision = 1
 	round_id = 0
 	_reset_series()
@@ -258,10 +280,12 @@ func join(ip:String,port := PORT) -> bool:
 func set_rule(key:String,value:int) -> void:
 	var i := KEYS.find(key)
 	if phase!="lobby" or i<0 or value<LOW[i] or value>HIGH[i] or config[key]==value: return
+	if key=="duration" and value%15!=0: return
 	if not is_host:
 		_command(RULE,i,value)
 		return
 	config[key] = value
+	calls_left = config.calls
 	revision += 1
 	host_ready = false
 	guest_ready = false
@@ -285,6 +309,7 @@ func _check_ready() -> void:
 
 # Offline training reuses the same judgment and outcome rules, without a peer.
 func start_practice(count:int) -> void:
+	calls_left = config.calls
 	phase = "practice"
 	config.npc = count
 	config.minutes = DEFAULTS.minutes
@@ -302,7 +327,7 @@ func local_tick(dt:float) -> void:
 			if answer_left<=0:
 				reply = choice if choice>=0 else _fallback
 				history.append([question,reply])
-				_state()
+				if interview_left>0: _state()
 		if interview_left<=0: _end_interview()
 
 func call_guest(index:int) -> void:
@@ -324,7 +349,8 @@ func _begin_interview(index:int) -> void:
 	_reset_dialogue()
 	calls_left -= 1
 	interview = index
-	interview_left = INTERVIEW_SECONDS
+	interview_left = config.duration
+	checks_left = config.checks
 	_state()
 
 func _end_interview() -> void:
@@ -475,6 +501,8 @@ func _state(snapshot := PackedByteArray()) -> void:
 	data[71] = reply+1
 	data.encode_u16(72,ceili(answer_left*1000))
 	data[74] = history.size()
+	data[80] = checks_left
+	data[81] = verdict+1
 	data.append_array(snapshot)
 	_send(STATE,data)
 
@@ -498,10 +526,15 @@ func _apply(data:PackedByteArray) -> bool:
 			for i in KEYS.size():
 				if data[RULE_OFFSETS[i]]!=config[KEYS[i]]: return false
 	var count := data[8]+1
-	if data.decode_u16(64)>PREVIEW*1000 or data[66]>count or data[67]>CALLS or data.decode_u16(68)>INTERVIEW_SECONDS*1000: return false
+	if data.decode_u16(64)>PREVIEW*1000 or data[66]>count or data[67]>data[76] or data.decode_u16(68)>data[77]*1000: return false
 	if (data[66]>0)!=(data.decode_u16(68)>0): return false
-	if data[66]>0 and (incoming!="playing" or data.decode_u16(64)>0 or data[67]==CALLS): return false
-	if data[70]>QUESTIONS.size() or data[71]>2 or data[74]>7: return false
+	if data[66]>0 and (incoming!="playing" or data.decode_u16(64)>0 or data[67]==data[76]): return false
+	if data[77]%15!=0 or data[80]>data[78] or data[81]>2: return false
+	if data[66]==0 and (data[80]!=0 or data[81]!=0): return false
+	if data[81]>0 and (data[71]==0 or data[80]>=data[78]): return false
+	if data[70]>QUESTIONS.size() or data[71]>2 or data[74]*ANSWER_SECONDS>data[77]: return false
+	if data[71]>0 and data[74]==0: return false
+	if data[66]>0 and data[78]-data[80]>data[74]: return false
 	if data.decode_u16(72)>ANSWER_SECONDS*1000 or data.decode_u16(72)>data.decode_u16(68): return false
 	if data[70]==0:
 		if data[71]!=0 or data.decode_u16(72)!=0 or data[74]!=0: return false
@@ -520,11 +553,14 @@ func _apply(data:PackedByteArray) -> bool:
 	elapsed = data.decode_u32(60)*.001
 	warmup = data.decode_u16(64)*.001
 	if calls_left!=data[67] or interview!=data[66]-1: _reset_dialogue()
+	checks_left = data[80]
+	verdict = data[81]-1
 	question = data[70]-1
 	reply = data[71]-1
 	answer_left = data.decode_u16(72)*.001
 	if data[74]==history.size()+1 and reply>=0: history.append([question,reply])
 	if data[74]!=history.size(): return false
+	if verdict>=0: verified[history.size()-1] = verdict
 	interview = data[66]-1
 	calls_left = data[67]
 	interview_left = data.decode_u16(68)*.001
@@ -597,7 +633,7 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 		error = ""
 		_state()
 		return true
-	if kind<RULE or kind>ASK or data.size()!=10: return false
+	if kind<RULE or kind>CHECK_ANSWER or data.size()!=10: return false
 	if data.decode_u32(0)!=revision or data.decode_u32(4)!=round_id: return true
 	if kind in [RULE,READY]:
 		if not is_host or phase!="lobby": return true
@@ -611,6 +647,8 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 				_check_ready()
 		ASK:
 			if phase=="playing" and data[9]==calls_left*16+history.size(): _ask(data[8])
+		CHECK_ANSWER:
+			if phase=="playing" and data[8]==interview and data[9]==calls_left*16+history.size(): _check_answer()
 		CALL_GUEST:
 			if phase=="playing" and data[9]==calls_left: _begin_interview(data[8])
 		RELEASE_GUEST:
