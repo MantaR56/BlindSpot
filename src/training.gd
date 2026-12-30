@@ -1,6 +1,22 @@
 extends RefCounted
 
 const JOBS := ["Подменить кольцо","Оставить жучок","Забрать досье","Заметить сигнал","Сверить шифр","Передать записку","Заменить копию","Настроить радио","Спрятать досье","Ответить лампой","Выставить код","Забрать ответ"]
+# Only the destinations change. Station IDs still identify physical props,
+# animation clips and persistent trace bits on all peers.
+const ALT_JOBS := ["Оставить лист","Принять передачу","Спрятать кольцо","Подать сигнал","Открыть тайник","Забрать ключ"]
+const PAIRS := [[0,2],[1,3],[4,5]]
+var destinations := [6,7,8,9,10,11]
+var labels := JOBS.duplicate()
+
+func configure_routes(mask:int) -> void:
+	for i in PAIRS.size():
+		var pair:Array = PAIRS[i]
+		var swap := (mask & (1<<i))!=0
+		for j in 2:
+			var start:int = pair[j]
+			destinations[start] = CHAINS + int(pair[1-j if swap else j])
+			labels[start+CHAINS] = ALT_JOBS[start] if swap else JOBS[start+CHAINS]
+
 const ROOMS := ["Галерея","Бар","Библиотека","Зимний сад","Музыкальный зал","Салон","Салон","Музыкальный зал","Бар","Библиотека","Галерея","Зимний сад"]
 const COVERS := ["Осмотреть","Взять бокал","Изучить бумаги","Полюбоваться видом","Посмотреть ноты","Почитать меню","Осмотреть","Слушать","Проверить замок","Осмотреть","Осмотреть","Читать почту"]
 const ACTS := ["swap","bug","file","look","score","sit_note","replica","tune","stash","lamp","dial","mail"]
@@ -35,10 +51,10 @@ func completed_chains() -> int:
 	return done.slice(CHAINS).count(true)
 
 func step_for(chain:int) -> int:
-	return chain+CHAINS if done[chain] else chain
+	return destinations[chain] if done[chain] else chain
 
 func available(id:int) -> bool:
-	return id>=0 and id<done.size() and not done[id] and (id<CHAINS or done[id-CHAINS])
+	return id>=0 and id<done.size() and not done[id] and (id<CHAINS or done[destinations.find(id)])
 
 func record(pid:int,kind:String,detail:String) -> void:
 	serial+=1
@@ -61,7 +77,7 @@ func update(delta:float, station:int, held:bool, allowed := true) -> bool:
 	cough_left = maxf(0.0, cough_left-delta)
 	var lost := elapsed-last_press>DEADLINE if active==PIANO else not held
 	if active>=0 and (lost or not allowed or station!=active):
-		record(0,"interrupted",JOBS[active])
+		record(0,"interrupted",labels[active])
 		failures += 1
 		cough_left = RECOVERY
 		release_required = held
@@ -79,7 +95,7 @@ func update(delta:float, station:int, held:bool, allowed := true) -> bool:
 	active = station
 	if progress<TIMES[station]: return false
 	done[station]=true
-	record(0,"task",JOBS[station])
+	record(0,"task",labels[station])
 	progress = 0
 	active = -1
 	completed = station

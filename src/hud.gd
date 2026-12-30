@@ -298,7 +298,7 @@ func _draw() -> void:
 			draw_rect(Rect2(34,y-19,317,26),Color("f6c4771d"))
 		draw_circle(Vector2(52,y-5),9,tint,t.done[i],-1.0 if t.done[i] else 1.2,true)
 		line_at(48,y,str(chain+1),PANEL if t.done[i] else tint,13)
-		line_at(70,y,("✓ " if t.done[i] else ("2/2 " if i>=6 else "1/2 "))+t.JOBS[i],MUTED if t.done[i] else LIGHT,13)
+		line_at(70,y,("✓ " if t.done[i] else ("2/2 " if i>=6 else "1/2 "))+t.labels[i],MUTED if t.done[i] else LIGHT,13)
 		var room:String = t.ROOMS[i]
 		line_at(342-font.get_string_size(room,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x,y,room,MUTED,13)
 	if sim.stream.listener.is_listening():
@@ -321,19 +321,19 @@ func _draw() -> void:
 		var gap:float = t.elapsed-t.last_press
 		var cue := "Отпусти" if t.was_held else ("Подожди…" if gap<t.GAP else "Нажми ещё раз")
 		tip = [["","Шифр   %d / 3" % int(t.progress)],["E",cue],["","%.1f с" % maxf(0,t.DEADLINE-gap)]]
-	elif t.active>=0: tip = [["E","Удерживай   ·   "+t.JOBS[t.active]]]
+	elif t.active>=0: tip = [["E","Удерживай   ·   "+t.labels[t.active]]]
 	elif sim.cover_time>0: tip = [["","Обычное действие"],["WASD","Прервать"]]
 	elif sim.party.approach>=0: tip = [["","Подходите к группе"],["C","Отмена"]]
 	elif sim.party.joined>=0:
 		tip = [["","Говорите" if sim.player.action=="talk" else "Слушаете"],["C","Выйти из беседы"]]
 	elif i>=0:
 		tip = [["F",t.COVERS[i]]]
-		if i>=6 and not t.done[i-6]:
-			tip.append(["","Сначала  ·  "+t.JOBS[i-6]])
+		if i>=6 and not t.done[t.destinations.find(i)]:
+			tip.append(["","Сначала  ·  "+t.labels[t.destinations.find(i)]])
 		elif t.available(i) and t.final_left<0 and sim.duel.warmup<=0:
 			if i==t.PIANO: tip.append(["E","Три нажатия с паузами"])
 			elif i==t.WINDOW and not sim.facing_window: tip.append(["","Поверни камеру к окну"])
-			else: tip.append(["E","Удерживай   ·   "+t.JOBS[i]])
+			else: tip.append(["E","Удерживай   ·   "+t.labels[i]])
 	elif sim.social>=0: tip = [["F",sim.SOCIAL[sim.social][3]]]
 	elif sim.blocked_nearby(): tip = [["","Архив закрыт для гостей"]]
 	if sim.player.chair>=0:
@@ -344,7 +344,7 @@ func _draw() -> void:
 		extra = [["","Места заняты   ·   Дождись свободного стула"]]
 	elif sim.party.nearest>=0 and sim.party.joined<0 and sim.party.approach<0 and t.active<0 and sim.pilot<=0:
 		extra = [["C","Вступить в беседу"]]
-	if t.reward_left>0 and t.active<0: extra = [["","Готово   ·   "+t.JOBS[t.completed]]]
+	if t.reward_left>0 and t.active<0: extra = [["","Готово   ·   "+t.labels[t.completed]]]
 	if t.final_left>=0 and not sim.in_match(): extra = [["","Сохраняйте прикрытие   ·   %02d" % ceili(t.final_left)]]
 	if sim.duel.security.stopped(0):
 		tip = [["","Проверка документов   ·   %.1f с" % sim.duel.security.doc_left]]
@@ -456,8 +456,8 @@ func results_menu() -> void:
 	if sim.practice:
 		var trail := PackedStringArray()
 		for event in sim.run.events:
-			if event.event=="task" and sim.run.JOBS.find(event.value)>=6:
-				var room = sim.run.ROOMS[sim.run.JOBS.find(event.value)]
+			if event.event=="task" and sim.run.labels.find(event.value)>=6:
+				var room = sim.run.ROOMS[sim.run.labels.find(event.value)]
 				trail.append("%02d:%02d  %s" % [event.ms/60000,(event.ms/1000)%60,room])
 		center(c.y+15,"   ·   ".join(trail.slice(-3)) if trail.size() else "Шпион не успел выполнить ни одного задания",MINT,14)
 	if match_over and not duel.connected:

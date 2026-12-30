@@ -56,6 +56,7 @@ var station := -1
 var bench := 0.0
 var frames := PackedFloat32Array()
 var seed_value := 42
+var last_route := -1
 var population := 30
 var arm := 4.0
 var distance_setting := 4.0
@@ -105,7 +106,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.3 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.4 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -148,6 +149,10 @@ func reset_world(count:int,as_sniper:=false) -> void:
 	scope = null
 	run = Training.new()
 	run.required = duel.config.chains
+	if count>0 and ((screen=="training" and front.training_routes==1) or (in_match() and duel.is_spy() and duel.config.routes==1)):
+		# Keep the draw separate from the public lobby rules and actor appearance.
+		last_route = randi_range(0,7) if last_route<0 else (last_route+randi_range(1,7))%8
+		run.configure_routes(last_route)
 	house.apply_traces(0)
 	station = -1
 	social = -1
@@ -755,12 +760,12 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 		# An imposed stop cancels work without the voluntary interruption penalty.
 		permitted = false
 		if run.active>=0:
-			run.record(0,"interrupted",Training.JOBS[run.active])
+			run.record(0,"interrupted",run.labels[run.active])
 			run.active = -1
 			run.progress = 0.0
 			run.release_required = held
 	if run.update(delta,station,held,permitted):
-		review.note(0,Training.JOBS[station])
+		review.note(0,run.labels[station])
 		if not practice: audio.play("mark",1.22)
 		house.apply_traces(house.trace_mask | (1 << station))
 	party.prepare(self,delta)

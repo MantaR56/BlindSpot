@@ -4,12 +4,12 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://src/audience.gd")
 const PORT := 28732
-const MAGIC := 0x44445342 # BSDD
+const MAGIC := 0x45445342 # BSDE
 const HEADER := 7
 const Security = preload("res://src/security.gd")
 const SECURITY_OFFSET := 84
 const MODE_OFFSET := SECURITY_OFFSET + Security.BYTES
-const STATE_BYTES := MODE_OFFSET + 2
+const STATE_BYTES := MODE_OFFSET + 3
 const AGENT_PID := 2
 var agent_index := -1
 var agent_motion := Vector2.ZERO
@@ -20,11 +20,11 @@ var security := Security.new()
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 49152
 const TIMEOUT := 8.0
-const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5,"calls":2,"duration":60,"checks":2,"lies":1,"mode":0}
-const KEYS := ["npc","minutes","attempts","spectators","cough","chains","calls","duration","checks","lies","mode"]
-const RULE_OFFSETS := [8,9,10,11,12,75,76,77,78,79,MODE_OFFSET]
-const LOW := [8,1,1,0,0,1,0,30,0,0,0]
-const HIGH := [60,30,5,1,2,6,4,60,4,1,1]
+const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5,"calls":2,"duration":60,"checks":2,"lies":1,"mode":0,"routes":1}
+const KEYS := ["npc","minutes","attempts","spectators","cough","chains","calls","duration","checks","lies","mode","routes"]
+const RULE_OFFSETS := [8,9,10,11,12,75,76,77,78,79,MODE_OFFSET,MODE_OFFSET+2]
+const LOW := [8,1,1,0,0,1,0,30,0,0,0,0]
+const HIGH := [60,30,5,1,2,6,4,60,4,1,1,1]
 const PHASES := ["lobby","playing","result"]
 const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
 enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST, ASK, CHECK_ANSWER, DECIDE, END_QUESTIONS, SECURITY_ORDER, WALK }
@@ -89,7 +89,8 @@ func _reset_series() -> void:
 	for pair in [wins,shots,hits,best_ms]: pair.fill(0)
 
 const MARKS := ["Метка снята","Под наблюдением","Вне подозрений","Сброс всех меток"]
-const TASKS := preload("res://src/training.gd").JOBS
+const Missions = preload("res://src/training.gd")
+const TASKS := Missions.JOBS + Missions.ALT_JOBS
 var remote_notes := []
 var notes_sent := false
 var notes_done := false

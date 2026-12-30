@@ -94,7 +94,7 @@ func tick(game,dt:float) -> void:
 			if spy.chair>=0:
 				game.advance(dt,Vector2.ZERO,false)
 				return
-		if job<6: jobs.insert(rng.randi_range(0,mini(2,jobs.size())),job+6)
+		if job<6: jobs.insert(rng.randi_range(0,mini(2,jobs.size())),run.destinations[job])
 		job = -1
 		blend_in(game)
 	if run.final_left>=0 and game.pilot<=0: blend_in(game)
