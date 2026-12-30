@@ -209,6 +209,8 @@ func test() -> void:
 	for i in 10: sniper.scope.tick(sniper,.1,true)
 	await tick()
 	expect(spy.duel.winner=="sniper" and sniper.duel.winner=="sniper" and sniper.paused,"win and result screen")
+	for side in [spy,sniper]:
+		expect(side.hud.reveal!=null and side.hud.reveal.appearance==spy.player.appearance and side.hud.reveal.role==spy.player.role,"reveal matches actual spy on both clients")
 	if not spy.end_screen(): quit(1); return
 	sniper.review.open(sniper)
 	expect(sniper.review.active and sniper.review.spy==index,"review uses revealed guest")
@@ -227,6 +229,7 @@ func test() -> void:
 	await tick(12)
 	expect(spy.duel.question==-1 and sniper.duel.history.is_empty() and spy.duel.calls_left==3,"clear transcript on rematch")
 	expect(spy.duel.security.docs_left==3 and sniper.duel.security.guards_left==2 and sniper.duel.security.diversions_left==1,"orders reset on rematch")
+	expect(spy.hud.reveal==null and sniper.hud.reveal==null,"no reveal in rematch")
 	expect(spy.duel.round_id==2 and spy.stream.listener.is_listening(),"second round allows spectators")
 	# Names reflect the first round. Now the original host watches the guest.
 	expect(spy.viewer!=null and spy.player==null and sniper.player!=null,"swapped player scenes")
@@ -279,6 +282,8 @@ func test() -> void:
 	sniper.advance(.5,Vector2.ZERO,false)
 	await tick()
 	expect(sniper.duel.winner=="spy" and spy.end_screen(),"cover win")
+	for side in [spy,sniper]:
+		expect(side.hud.reveal!=null and side.hud.reveal.appearance==sniper.player.appearance and side.hud.reveal.role==sniper.player.role,"reveal matches actual spy on both clients")
 	expect(spy.duel.wins==[0,2] and sniper.duel.wins==spy.duel.wins,"series synchronized")
 	expect(spy.review.notes.any(func(item): return item[2]=="Заметить сигнал"),"guest tasks received")
 	expect(sniper.review.notes.any(func(item): return item[2]=="Сброс всех меток"),"host marks received")

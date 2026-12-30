@@ -105,7 +105,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.2 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.3 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -128,6 +128,7 @@ func apply_preferences() -> void:
 			get_window().mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 
 func reset_world(count:int,as_sniper:=false) -> void:
+	hud.clear_reveal()
 	security_panel = SecurityPanel.new()
 	in_dialogue = false
 	if review.spatial: review.cinema.leave(self)
@@ -384,6 +385,7 @@ func tick_duel(dt:float) -> void:
 					stream.relay = packet
 				review.sample(self,packet.decode_u32(6)*.001,packet)
 	if duel.phase=="result":
+		hud.reveal_spy()
 		if not duel.notes_sent and duel.is_spy() and stream.listener.is_listening():
 			stream.relay = stream.snapshot(self)
 		duel.exchange_notes(review.notes)

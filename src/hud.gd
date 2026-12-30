@@ -4,6 +4,8 @@ const LIGHT := Color("fff3db")
 const MUTED := Color("b7c8ca")
 const PANEL := Color("101928ed")
 const MINT := Color("81dbc2")
+const SpyPortrait = preload("res://src/spy_portrait.gd")
+var reveal:SpyPortrait
 var sim
 var font := ThemeDB.fallback_font
 var show_stats := true
@@ -117,8 +119,37 @@ func menu_key(e:InputEventKey) -> void:
 			if sim.screen=="training" and not sim.practice and not sim.end_screen() and not sim.stream.listener.is_listening(): join_form(true)
 	queue_redraw()
 
+func clear_reveal() -> void:
+	if reveal:
+		reveal.queue_free()
+		reveal = null
+
+func reveal_spy() -> void:
+	if reveal or not sim.in_match() or sim.duel.phase!="result": return
+	# The spy owns local row zero. The other player has shuffled public rows.
+	var id:int = 0 if sim.duel.is_spy() else sim.duel.spy_index
+	if id<0 or id>=sim.people.size(): return
+	reveal = SpyPortrait.new()
+	reveal.setup(sim.people[id])
+	add_child(reveal)
+
+func result_offset() -> Vector2:
+	return Vector2(148,0) if reveal else Vector2.ZERO
+
+func draw_reveal(p:Vector2) -> void:
+	var box := Rect2(p,Vector2(280,472))
+	draw_rect(box,Color("0c1a28fd"))
+	draw_rect(box.grow(-8),Color("ceaa705c"),false,1)
+	var photo := Rect2(p+Vector2(8,8),Vector2(264,396))
+	draw_rect(photo,Color("163341"))
+	for i in 3:
+		draw_arc(p+Vector2(140,193),109+i*6,0,TAU,96,Color("eac38338"),1,true)
+	draw_texture_rect(reveal.get_texture(),photo,false)
+	draw_line(p+Vector2(8,404),p+Vector2(272,404),GOLD,2)
+	draw_string(font,p+Vector2(0,443),"Ш П И О Н     /     № %02d" % (sim.duel.spy_index+1),HORIZONTAL_ALIGNMENT_CENTER,280,18,GOLD)
+
 func button_rect(i:int) -> Rect2:
-	if sim.end_screen(): return Rect2(size*.5+Vector2(-169,37+i*56),Vector2(338,46))
+	if sim.end_screen(): return Rect2(size*.5+result_offset()+Vector2(-169,37+i*56),Vector2(338,46))
 	return Rect2(size*.5+Vector2(-388,10+i*52 if address.visible else -79+i*47),Vector2(312,41))
 
 func toggle_music() -> void:
@@ -405,8 +436,12 @@ func results_menu() -> void:
 		var won:bool = (duel.winner=="spy")==duel.is_spy()
 		title = "Победил шпион" if duel.winner=="spy" else ("Победил оперативник" if duel.config.mode else "Победил снайпер")
 		badge = "П О Б Е Д А" if won else "П О Р А Ж Е Н И Е"
-		detail = "%s     ·     Шпион   № %02d" % [duel.reason,duel.spy_index+1]
+		detail = duel.reason if reveal else "%s     ·     Шпион   № %02d" % [duel.reason,duel.spy_index+1]
 	draw_rect(Rect2(Vector2.ZERO,size),Color("060d19ab"))
+	var offset := result_offset()
+	if reveal:
+		draw_reveal(c-Vector2(472,286))
+		draw_set_transform(offset)
 	var extra := 100 if match_over else 0
 	var box := Rect2(c-Vector2(324,186+extra),Vector2(648,372+extra))
 	draw_rect(box,Color("0c1a28fd"))
@@ -430,9 +465,11 @@ func results_menu() -> void:
 		selection = 0
 	for i in choices().size():
 		var rect := button_rect(i)
+		rect.position -= offset
 		var sel := i==selection
 		draw_rect(rect,GOLD if sel else Color("203041"))
 		center(rect.position.y+29,choices()[i][1]+"     "+choices()[i][0],Color("101c2a") if sel else LIGHT,17)
+	draw_set_transform(Vector2.ZERO)
 
 func spectator() -> void:
 	var v = sim.viewer

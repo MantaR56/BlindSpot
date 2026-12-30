@@ -51,6 +51,7 @@ func test() -> void:
 	await tick(12)
 	var agent = spy.people[spy.duel.AGENT_PID]
 	var idx:int = spy.stream.order.find(agent.pid)
+	expect(spy.hud.reveal==null and sniper.hud.reveal==null,"no reveal during play")
 	expect(sniper.duel.agent_index==idx and sniper.scope is Operative,"public operative index")
 	expect(not spy.duel.aim.is_finite(),"no laser")
 	var origin:Vector3 = agent.position
@@ -138,6 +139,8 @@ func test() -> void:
 	sniper.duel.accuse_guest()
 	await tick()
 	expect(sniper.duel.winner=="sniper" and spy.end_screen(),"agent wins by decision")
+	for side in [spy,sniper]:
+		expect(side.hud.reveal!=null and side.hud.reveal.appearance==spy.player.appearance and side.hud.reveal.role==spy.player.role,"reveal matches actual spy on both clients")
 	sniper.hud.activate(0)
 	await tick()
 	spy.front.activate(0)
