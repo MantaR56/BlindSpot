@@ -65,6 +65,14 @@ func test():
 	expect(d.winner=="sniper","correct decision")
 	game.restart()
 	expect(d.config.mode==1 and d.security.docs_left==3 and d.warmup>0 and not game.scope.tablet.opened,"restart")
+	game.set_pilot(false)
+	game.practice.jobs.erase(0)
+	game.practice.job = 0
+	game.practice.stalled = 4
+	game.practice.best = 0
+	game.practice.path = PackedVector2Array([Vector2(1,1)])
+	game.practice.walk(game,.02)
+	expect(game.practice.job==-1 and game.practice.jobs.has(0) and game.pilot>0,"retry blocked approach after blending in")
 	game.home()
 	game.front.activate(0)
 	game.front.activate(3)

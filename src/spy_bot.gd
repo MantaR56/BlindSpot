@@ -58,6 +58,7 @@ func walk(game,dt:float) -> Vector2:
 		# Come back later if a group is blocking the aisle or chair.
 		jobs.append(job)
 		job = -1
+		if game.duel.config.mode and game.player.chair<0: blend_in(game)
 		return Vector2.ZERO
 	var aim := gap.normalized()
 	var avoid := Vector2.ZERO
