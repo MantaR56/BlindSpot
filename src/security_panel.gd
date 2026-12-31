@@ -1,4 +1,5 @@
 extends RefCounted
+const Caps = preload("res://src/keycaps.gd")
 
 # A non-modal radio. Keep tracking the reticle as guests move.
 var opened := false
@@ -79,9 +80,7 @@ func paint(hud,game) -> void:
 	var y := 178.0 if sniper else 96.0
 	var key := "F8" if _shortcut(game)==KEY_F8 else "G"
 	hud.draw_rect(Rect2(x,y,236,34),hud.PANEL)
-	hud.draw_rect(Rect2(x+10,y+7,30,20),hud.GOLD)
-	hud.line_at(x+16,y+22,key,hud.PANEL,13)
-	hud.line_at(x+50,y+22,title,hud.GOLD,14)
+	Caps.row(hud,x+10,y+22,[[key,title]],hud.GOLD)
 	hud.line_at(x+212,y+22,"−" if opened else "+",hud.MUTED,16)
 	y += 36
 	if s.guard_left>0 or s.diversion_left>0:
@@ -112,8 +111,9 @@ func paint(hud,game) -> void:
 		var caption := "Подойдите к гостю ≤ 3 м"
 		if s.doc_left>0: caption = "Ожидайте результат…"
 		elif s.docs_left<=0: caption = "Проверки закончились"
-		elif ready: caption = "Enter   Проверить № %02d" % game.scope.number(nearby)
-		hud.line_at(x+12,y+46,caption,hud.LIGHT if ready else hud.MUTED,14)
+		elif ready: caption = "Проверить № %02d" % game.scope.number(nearby)
+		if ready: Caps.row(hud,x+12,y+46,[["Enter",caption]],hud.LIGHT)
+		else: hud.line_at(x+12,y+46,caption,hud.MUTED,14)
 		y += 64
 		if selected>=0:
 			var report = reports[selected]
@@ -121,13 +121,13 @@ func paint(hud,game) -> void:
 			hud.draw_rect(Rect2(x,y,236,52),hud.PANEL)
 			hud.line_at(x+12,y+20,"Пропуск № %02d" % game.scope.number(report[0]),hud.MINT,14)
 			if reports.size()>1:
-				hud.line_at(x+151,y+20,"← %d/%d →" % [selected+1,reports.size()],hud.LIGHT,13)
+				Caps.row(hud,x+225,y+20,[["← →","%d/%d" % [selected+1,reports.size()]]],hud.LIGHT,12,HORIZONTAL_ALIGNMENT_RIGHT)
 			hud.line_at(x+12,y+40,"●   Посетил до проверки" if visits else "Нет отметок о посещениях",hud.MINT,13)
 			y += 54
 	hud.draw_rect(Rect2(x,y,236,218),hud.PANEL)
 	var action := "Пост охраны    ·    %d" % s.guards_left if sniper else "Отвлечение    ·    %d" % s.diversions_left
 	hud.line_at(x+12,y+22,action,hud.GOLD,15)
-	var hint := "1–6   Закрыть задания на %d с" % s.GUARD_TIME if sniper else "1–6   Отвлечь охрану на %d с" % s.DIVERT_TIME
+	var hint := "Закрыть задания на %d с" % s.GUARD_TIME if sniper else "Отвлечь охрану на %d с" % s.DIVERT_TIME
 	if sniper and game.duel.final_phase: hint = "В финале пост недоступен"
 	elif sniper and s.guard_left>0: hint = "Пост уже выставлен"
 	elif sniper and s.diversion_left>0: hint = "Охрана отвлечена"
@@ -138,6 +138,6 @@ func paint(hud,game) -> void:
 		var top:float = y+57+i*26
 		var valid := _room_allowed(game,i)
 		if i==s.guard_room: hud.draw_rect(Rect2(x+6,top,224,24),Color("642f305e"))
-		hud.line_at(x+13,top+17,str(i+1),hud.GOLD if valid else hud.MUTED,14)
+		Caps.row(hud,x+10,top+17,[[str(i+1),""]],hud.GOLD,14,HORIZONTAL_ALIGNMENT_LEFT,not valid)
 		hud.line_at(x+37,top+17,game.house.label(s.ROOMS[i]),hud.LIGHT if valid else hud.MUTED,14)
 		if visits & (1<<i): hud.draw_circle(Vector2(x+213,top+12),4,hud.MINT)

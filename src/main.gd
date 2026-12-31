@@ -125,7 +125,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.9 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.10 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return

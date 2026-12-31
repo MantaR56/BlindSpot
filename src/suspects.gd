@@ -1,4 +1,5 @@
 extends RefCounted
+const Caps = preload("res://src/keycaps.gd")
 
 # A single offscreen contact sheet, refreshed only when the visible rows change.
 # Its models share the geometry cache but never enter the match's physics world.
@@ -118,7 +119,7 @@ func draw(hud,game) -> void:
 		hud.line_at(96,y+23,"№ %02d" % game.scope.number(id),hud.MINT if active else hud.LIGHT,17)
 		hud.line_at(96,y+43,game.house.label(room),hud.MUTED,12)
 		y += 60
-	if paged: hud.line_at(38,y+16,"Колесо   ·   Листать",hud.MUTED,13)
+	if paged: Caps.row(hud,38,y+16,[["Колесо","Листать"]],hud.MUTED,13)
 
 func clear_all(_game) -> void:
 	for body in muted.values(): dim(body,false)

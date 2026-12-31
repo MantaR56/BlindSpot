@@ -1,4 +1,5 @@
 extends RefCounted
+const Caps = preload("res://src/keycaps.gd")
 
 # A fixed-scale drawing in metres, with each public marker projected from
 # the same world coordinates as the room floor. North is the negative Z axis.
@@ -144,7 +145,7 @@ func frame(overview:bool,replay:=false) -> void:
 	var north := Vector2(611,36)
 	canvas.draw_colored_polygon(PackedVector2Array([north+Vector2.UP*8,north+Vector2(5,6),north+Vector2(0,3),north+Vector2(-5,6)]),GOLD)
 	text(585,41,"С",13,GOLD)
-	if not replay: text(482,648,"TAB    Закрыть план",13,MUTED)
+	if not replay: Caps.row(canvas,482,648,[["Tab","Закрыть план"]],MUTED,13)
 
 func walls(rects:Array) -> void:
 	for wall:Rect2 in rects:
@@ -361,9 +362,9 @@ func scope_sheet(game) -> void:
 			sight(marker,-game.yaw,1.3,true)
 			player(marker,-game.yaw)
 		text(SIDE+10,165,game.scope.facade(game),21,MINT)
-		var guide := [["WASD","Ходьба"],["T","Планшет"],["1–6","Выбор камеры"],["G","Охрана и документы"],["F10","Допрос в пределах 3 м"],[game.controls.label(7),"Удерживать для обвинения"]]
+		var guide := [["WASD","Ходьба"],["T","Планшет"],["1–6","Выбор камеры"],["F8" if game.controls.keys.has(KEY_G) else "G","Охрана и документы"],["F10","Допрос в пределах 3 м"],[game.controls.label(7),"Удерживать для обвинения"]]
 		for i in guide.size():
-			text(SIDE+10,220+i*48,guide[i][0],15,GOLD)
+			Caps.row(canvas,SIDE+10,220+i*48,[[guide[i][0],""]],GOLD,15)
 			text(SIDE+95,220+i*48,guide[i][1],15,IVORY)
 		text(SIDE+10,562,"Камеры позволяют отмечать гостей.",15,MINT)
 		text(SIDE+10,592,"Для допроса подойдите лично.",15,MUTED)
@@ -403,8 +404,9 @@ func scope_sheet(game) -> void:
 	]
 	for i in rows.size():
 		var y := 273+i*40
-		text(SIDE+8,y,rows[i][0],15,GOLD)
-		text(SIDE+98,y,rows[i][1],15,IVORY)
+		Caps.row(canvas,SIDE+8,y,[[rows[i][0],""]],GOLD,15)
+		var key_width := Caps.width([[rows[i][0],""]])
+		text(SIDE+maxf(98.,key_width+18),y,rows[i][1],14 if key_width>80 else 15,IVORY)
 		line(Vector2(SIDE+6,y+14),Vector2(1019,y+14),FINE)
 	text(SIDE+8,601,"Контур виден сквозь стены.",15,MINT)
 	text(SIDE+8,625,"Для обвинения нужен прямой обзор.",15,MUTED)
@@ -459,8 +461,10 @@ func review_sheet(game) -> void:
 	var head := Vector2(686+330*(r.cursor-r.times[0])/duration,506)
 	line(Vector2(686,506),head,MINT,3)
 	dot(head,7,MINT)
-	text(686,559,"Пробел   Пуск / пауза      V   3D",16,IVORY)
-	if not r.loaded: text(872,131,r.status if r.status else "F5   Сохранить",15,MINT)
-	text(686,590,"← →   5 секунд      ↑ ↓   Событие",15,MUTED)
+	Caps.row(canvas,686,559,[["Пробел","Пуск / пауза"],["V","3D"]],IVORY,16)
+	if not r.loaded:
+		if r.status: text(872,131,r.status,15,MINT)
+		else: Caps.row(canvas,872,131,[["F5","Сохранить"]],MINT,15)
+	Caps.row(canvas,686,590,[["← →","5 секунд"],["↑ ↓","Событие"]],MUTED,15)
 	canvas.draw_rect(Rect2(681,616,340,36),Color("193842"))
-	text(697,640,"Tab    Главное меню" if r.loaded else "Tab    Вернуться к итогам",16,MINT)
+	Caps.row(canvas,697,640,[["Tab","Главное меню" if r.loaded else "Вернуться к итогам"]],MINT,16)

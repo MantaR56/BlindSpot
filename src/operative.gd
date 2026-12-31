@@ -175,7 +175,7 @@ func draw(hud,game) -> void:
 	hud.line_at(44,87,facade(game),LIGHT,21)
 	hud.draw_rect(Rect2(hud.size.x-260,22,236,74),INK)
 	hud.line_at(hud.size.x-242,51,"Попытки    %d / %d" % [game.duel.attempts_left,game.duel.config.attempts],MINT,17)
-	hud.line_at(hud.size.x-242,79,"T    Планшет и камеры",GOLD,14)
+	Caps.row(hud,hud.size.x-242,79,[["T","Планшет и камеры"]],GOLD)
 	if notice>0:
 		hud.draw_rect(Rect2(c.x-200,102,400,40),INK)
 		hud.center(128,"Ошибка. Это был гость.",CORAL,16)

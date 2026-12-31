@@ -1,4 +1,5 @@
 extends Control
+const Caps = preload("res://src/keycaps.gd")
 # Front-end navigation lives outside the simulation. The same geometry drives
 # drawing, mouse hits and keyboard focus at every aspect ratio.
 const INK := Color("091722")
@@ -595,7 +596,7 @@ func lobby() -> void:
 	line(o+Vector2(619,367),o+Vector2(896,367),RULE)
 	var field:bool = duel.config.mode==1
 	var observer := "Оперативник" if field else "Снайпер"
-	var task := "WASD   Ходьба     ·     T   Планшет с камерами" if field else "Вычислить шпиона среди гостей"
+	var task := "Вычислить шпиона среди гостей"
 	for i in 2:
 		var y := 237+i*78
 		var me:bool = duel.is_host==(i==0)
@@ -609,7 +610,8 @@ func lobby() -> void:
 		var role := "Шпион" if spy else observer
 		txt(o+Vector2(86,y),role+("  ·  Вы" if me else ""),20)
 		txt(o+Vector2(289,y-2),status,16,accent,139,HORIZONTAL_ALIGNMENT_RIGHT)
-		txt(o+Vector2(86,y+28),"Цепочек до победы   %d из 6" % duel.config.chains if spy else task,15,SOFT)
+		if field and not spy: Caps.row(self,o.x+86,o.y+y+28,[["WASD","Ходьба"],["T","Планшет"]],SOFT,14)
+		else: txt(o+Vector2(86,y+28),"Цепочек до победы   %d из 6" % duel.config.chains if spy else task,15,SOFT)
 	var hint := "Игра начнётся, когда оба будут готовы."
 	if duel.is_host and not duel.connected: hint = "Передай второму игроку свой IPv4."
 	if duel.error: hint = duel.error
@@ -680,10 +682,13 @@ func _draw() -> void:
 			draw_rect(box,GOLD if active else Color("122e3bee"))
 			txt(box.position+Vector2(14,22),game.controls.LABELS[i],15,INK if active else IVORY)
 			var key:String = "Нажми клавишу…" if i==capture else game.controls.label(i)
-			txt(box.position+Vector2(245,22),key,15,INK if active else MINT,175,HORIZONTAL_ALIGNMENT_RIGHT)
+			if i==capture: txt(box.position+Vector2(245,22),key,15,INK if active else MINT,175,HORIZONTAL_ALIGNMENT_RIGHT)
+			else: Caps.row(self,box.end.x-19,box.position.y+22,[[key,""]],MINT,15,HORIZONTAL_ALIGNMENT_RIGHT,active)
 		button(10,"Восстановить по умолчанию")
 		button(11,"Назад")
-		if not notice: txt(o+Vector2(0,631),"Esc   Отмена" if capture>=0 else "Выбери действие и нажми клавишу или кнопку мыши.",14,SOFT)
+		if not notice:
+			if capture>=0: Caps.row(self,o.x,o.y+631,[["Esc","Отмена"]],SOFT)
+			else: txt(o+Vector2(0,631),"Выбери действие и нажми клавишу или кнопку мыши.",14,SOFT)
 	elif page=="settings":
 		txt(o+Vector2(0,192),"Настройки",42)
 		for i in PREFS.size():
@@ -691,7 +696,8 @@ func _draw() -> void:
 			option(i,key,int(game.settings[key]))
 		button(PREFS.size(),"Управление снайпером")
 		button(PREFS.size()+1,"Назад")
-		txt(o+Vector2(0,630),"В паузе музыку можно изменить клавишами J и ← →." if selection in [4,5] else "Настройки сохраняются автоматически.",14,SOFT)
+		if selection in [4,5]: Caps.row(self,o.x,o.y+630,[["","В паузе"],["J","Музыка"],["← →","Громкость"]],SOFT)
+		else: txt(o+Vector2(0,630),"Настройки сохраняются автоматически.",14,SOFT)
 	elif page=="exit":
 		txt(o+Vector2(0,192),"Выйти из игры?",41)
 		button(0,"Остаться")
@@ -706,10 +712,10 @@ func _draw() -> void:
 		txt(o+Vector2(0,570),"Локальная сеть     /     TCP %d" % (28731 if watch else 28732),14,SOFT)
 	if notice: txt(o+Vector2(0,631),notice,15,CORAL,471)
 	line(o+Vector2(0,656),o+Vector2(394,656),RULE)
-	var keys := "↑ ↓    Выбор     ·     Enter    ОК     ·     Esc    Назад"
-	if page=="home" and preload("res://src/archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
-	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
-	txt(o+Vector2(0,684),keys,13,SOFT)
+	var keys := [["↑ ↓","Выбор"],["Enter","ОК"],["Esc","Назад"]]
+	if page=="home" and preload("res://src/archive.gd").exists(): keys = [["F9","Открыть последний повтор"]]
+	if page=="settings": keys = [["↑ ↓","Выбор"],["← →","Изменить"],["Esc","Назад"]]
+	Caps.row(self,o.x,o.y+684,keys,SOFT,12)
 	txt(o+Vector2(319,684),ProjectSettings.get_setting("application/config/version",""),14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
@@ -729,5 +735,5 @@ func draw_salon(o:Vector2) -> void:
 		txt(center+Vector2(12,6),values[i],18,tone,162,HORIZONTAL_ALIGNMENT_CENTER)
 	button(4,"В главное меню")
 	line(o+Vector2(0,608),o+Vector2(406,608),RULE)
-	txt(o+Vector2(0,640),"ЛКМ или Q / E    Поворот     ·     Колесо    Масштаб",15,SOFT)
-	txt(o+Vector2(0,671),"Пробел    Действие     ·     Esc    Назад",15,SOFT)
+	Caps.row(self,o.x,o.y+640,[["ЛКМ Q E","Поворот"],["Колесо","Масштаб"]],SOFT,15)
+	Caps.row(self,o.x,o.y+671,[["Пробел","Действие"],["Esc","Назад"]],SOFT,15)

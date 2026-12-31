@@ -1,4 +1,5 @@
 extends RefCounted
+const Caps = preload("res://src/keycaps.gd")
 
 # Record only what the reticle sees. Covers share descriptions with objectives.
 const ACTIONS := {
@@ -98,6 +99,6 @@ func draw(hud,scope) -> void:
 		hud.line_at(x+83,line,"№ %02d"%scope.number(entry[1]) if entry[1]>=0 else "—",hud.GOLD,15)
 		hud.line_at(x+162,line,hud.sim.house.label(entry[2]),hud.LIGHT,15)
 		hud.line_at(x+352,line,entry[3],hud.MINT,15)
-	hud.line_at(x,y+398,"← →   Гость      Home   Все      Колесо   Листать      F2   Закрыть",hud.LIGHT,15)
+	Caps.row(hud,x,y+398,[["← →","Гость"],["Home","Все"],["Колесо","Листать"],["F2","Закрыть"]],hud.LIGHT,15)
 	hud.line_at(x,y+427,"Время матча идёт",hud.CORAL,14)
 	hud.line_at(x+485,y+427,"%d / %d" % [mini(offset+8,rows.size()),rows.size()],hud.MUTED,14)

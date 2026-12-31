@@ -1,4 +1,5 @@
 extends RefCounted
+const Caps = preload("res://src/keycaps.gd")
 
 const Outlines = preload("res://src/outlines.gd")
 const HOLD := .85
@@ -265,7 +266,7 @@ func draw(hud,game) -> void:
 	var keys = game.controls
 	hud.draw_rect(Rect2(hud.size.x-260,22,236,74),INK)
 	hud.line_at(hud.size.x-242,51,"Попытки    %d / %d" % [game.duel.attempts_left,game.duel.config.attempts],MINT,17)
-	hud.line_at(hud.size.x-242,79,keys.label(8)+"   Очистить отметки",GOLD,14)
+	Caps.row(hud,hud.size.x-242,79,[[keys.label(8),"Очистить отметки"]],GOLD)
 	for id in marks:
 		var head:Vector3 = game.people[id].position+Vector3.UP*(1.72 if game.people[id].seated else 2.08)
 		if not game.camera.is_position_in_frustum(head): continue

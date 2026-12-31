@@ -1,4 +1,5 @@
 extends RefCounted
+const Caps = preload("res://src/keycaps.gd")
 
 # A single live view reuses the observer's camera and the public guest replicas.
 # PTZ controls rotate around fixed mounts. No second viewport or hidden feeds.
@@ -100,7 +101,7 @@ func draw(hud,game) -> void:
 	hud.line_at(w-259,34,"В ЭФИРЕ",hud.MINT,13)
 	hud.line_at(w-169,35,"%.2f×" % _zoom[feed],hud.LIGHT,15)
 	hud.draw_line(Vector2(w-99,18),Vector2(w-99,40),EDGE)
-	hud.line_at(w-81,35,"T   ×",hud.GOLD,16)
+	Caps.row(hud,w-81,35,[["T","×"]],hud.GOLD,16)
 	# Small framing brackets leave the centre of a distant guest unobstructed.
 	var aim:int = game.scope.aim
 	for i in 4:
@@ -121,6 +122,6 @@ func draw(hud,game) -> void:
 		var active := feed==i
 		hud.draw_rect(Rect2(x+2,h-79,step-4,38),Color("21433f") if active else Color("152837"))
 		if active: hud.draw_rect(Rect2(x+2,h-79,step-4,2),hud.MINT)
-		hud.line_at(x+13,h-54,str(i+1),hud.MINT if active else hud.GOLD,14)
+		Caps.row(hud,x+9,h-54,[[str(i+1),""]],hud.GOLD)
 		hud.line_at(x+35,h-54,game.house.label(ROOMS[i]),hud.LIGHT if active else hud.MUTED,14)
-	hud.center(h-15,"Мышь   Обзор       Колесо   Зум       СКМ   Сброс       ЛКМ / ПКМ   Метки       T   Убрать планшет",hud.MUTED,14)
+	Caps.row(hud,w*.5,h-15,[["Мышь","Обзор"],["Колесо","Зум"],["СКМ","Сброс"],[game.controls.label(5)+" "+game.controls.label(6),"Метки"],["T","Убрать планшет"]],hud.MUTED,14,HORIZONTAL_ALIGNMENT_CENTER)

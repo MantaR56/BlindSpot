@@ -1,4 +1,5 @@
 extends RefCounted
+const Caps = preload("res://src/keycaps.gd")
 
 const Stream = preload("res://src/audience.gd")
 const Aim = preload("res://src/aim.gd")
@@ -160,12 +161,12 @@ func draw(hud,r) -> void:
 	var fraction:float = (float(r.cursor)-r.times[0])/maxf(.001,r.times[-1]-r.times[0])
 	hud.draw_rect(Rect2(x-18,y-39,track.size.x+36,88),hud.PANEL)
 	var mode := "За шпионом" if follow else "Свободная камера"
-	hud.line_at(x,y-14,"3D    /    "+mode+"    ·    F  Сменить",hud.GOLD,15)
+	Caps.row(hud,x,y-14,[["",mode],["F","Сменить"]],hud.GOLD,15)
 	if not r.events.is_empty():
 		hud.center(y-14,r.events[r.event_row()][1],hud.LIGHT,15)
 	hud.line_at(track.end.x-172,y-14,("▶  " if r.playing else "Ⅱ  ")+r.stamp(r.cursor)+"   /   "+r.stamp(r.times[-1]),hud.MINT,16)
 	hud.draw_rect(track,Color("405666"))
 	hud.draw_rect(Rect2(track.position,Vector2(track.size.x*fraction,6)),hud.MINT)
 	hud.draw_circle(Vector2(x+track.size.x*fraction,y+3),6,hud.GOLD)
-	var hint := "Колесо  Дистанция" if follow else "WASD  Полёт    Q/E  Высота"
-	hud.center(y+33,"ПКМ  Обзор     "+hint+"     Пробел  Пуск / пауза     ← →  5 с     V  План     Esc  Выход",hud.MUTED,14)
+	var hint := [["Колесо","Дистанция"]] if follow else [["WASD","Полёт"],["Q E","Высота"]]
+	Caps.row(hud,hud.size.x*.5,y+33,[["ПКМ","Обзор"]]+hint+[["Пробел","Пуск / пауза"],["← →","5 с"],["V","План"],["Esc","Выход"]],hud.MUTED,13,HORIZONTAL_ALIGNMENT_CENTER)

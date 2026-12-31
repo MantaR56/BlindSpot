@@ -1,4 +1,5 @@
 extends Control
+const Caps = preload("res://src/keycaps.gd")
 const GOLD := Color("f6c477")
 const LIGHT := Color("fff3db")
 const MUTED := Color("b7c8ca")
@@ -170,7 +171,7 @@ func music_bar() -> void:
 	line_at(23,517,"Музыка в игре",LIGHT,17)
 	var on:bool = sim.settings.play_music
 	draw_rect(Rect2(174,494,122,34),MINT if on else Color("273e50"))
-	line_at(189,517,"J    Включена" if on else "J    Выкл.",PANEL if on else LIGHT,15)
+	Caps.row(self,235,517,[["J","Включена" if on else "Выкл."]],PANEL if on else LIGHT,14,HORIZONTAL_ALIGNMENT_CENTER,on)
 	line_at(329,517,"Громкость",LIGHT,16)
 	line_at(462,517,"−",GOLD,21)
 	draw_rect(Rect2(500,509,238,4),Color("425461"))
@@ -235,7 +236,7 @@ func _draw() -> void:
 	if sim.screen=="waiting":
 		draw_rect(Rect2(Vector2.ZERO,size),Color("091825dd"))
 		center(size.y*.5-10,"Подключение к трансляции…",GOLD,26)
-		center(size.y*.5+42,"Esc    Отмена",MUTED,17)
+		Caps.row(self,size.x*.5,size.y*.5+42,[["Esc","Отмена"]],MUTED,17,HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	if sim.review.active:
 		if sim.review.spatial: sim.review.cinema.draw(self,sim.review)
@@ -258,7 +259,7 @@ func _draw() -> void:
 		var x := size.x*.5
 		draw_rect(Rect2(x-182,100,364,55),PANEL)
 		center(122,"%s     /     %02d" % ["ОСМОТР ТЕРРАСЫ" if sim.house.terrace else "ОСМОТР ОСОБНЯКА",ceili(sim.duel.warmup)],GOLD,16)
-		center(144,"Tab   План     ·     Задания и обвинения закрыты",MUTED,13)
+		Caps.row(self,x,144,[["Tab","План  ·  Задания и обвинения закрыты"]],MUTED,13,HORIZONTAL_ALIGNMENT_CENTER)
 	sim.party.draw_speakers(self,sim)
 	if sim.in_match() and sim.duel.is_spy() and not sim.duel.config.mode:
 		preload("res://src/aim.gd").draw(self,sim.camera,sim.duel.aim,sim.duel.origin)
@@ -270,11 +271,11 @@ func _draw() -> void:
 		center(71,"%02d:%02d" % [timer/60,timer%60],GOLD,22)
 	if sim.in_match() and sim.duel.wants_lobby(false):
 		draw_rect(Rect2(size.x*.5-184,151,368,38),PANEL)
-		center(176,"Предложен возврат в лобби    ·    Esc",MINT,16)
+		Caps.row(self,size.x*.5,176,[["Esc","Предложен возврат в лобби"]],MINT,16,HORIZONTAL_ALIGNMENT_CENTER)
 	if (sim.scope or sim.viewer) and show_stats:
 		draw_rect(Rect2(size.x-260,105,236,63),PANEL)
 		line_at(size.x-246,129,"%d FPS     /     %d NPC" % [Engine.get_frames_per_second(),sim.people.size()-1],MINT)
-		line_at(size.x-246,152,results if results else "F3   Скрыть       F4   Замер 20 с",MUTED,13)
+		stats_hint(size.x-246,152)
 	if sim.scope:
 		sim.scope.draw(self,sim)
 		sim.security_panel.paint(self,sim)
@@ -319,7 +320,7 @@ func _draw() -> void:
 		bottom += 42
 		if hot and not stress.calming:
 			draw_rect(Rect2(24,bottom,338,26),PANEL)
-			line_at(43,bottom+17,"Риск кашля   ·   F  Прикрытие" if critical else "Снизь стресс   ·   F  Прикрытие или беседа",GOLD,13)
+			Caps.row(self,43,bottom+17,[["","Риск кашля" if critical else "Стресс"],["F","Прикрытие"],["C","Беседа"]],GOLD,13)
 			bottom += 30
 	if sim.witnesses.team:
 		var risk:bool = sim.witnesses.watching
@@ -335,7 +336,7 @@ func _draw() -> void:
 	if show_stats:
 		draw_rect(Rect2(w-260,22,236,64),PANEL)
 		line_at(w-246,47,"%d FPS     /     %d NPC" % [Engine.get_frames_per_second(),sim.people.size()-1],MINT)
-		line_at(w-246,71,results if results else "F3   Скрыть       F4   Замер 20 с",MUTED,13)
+		stats_hint(w-246,71)
 	var tip := [["F","Поприветствовать" if sim.nearby_guest() else "Проверить часы"],["Tab","План"],["Esc","Меню"]]
 	var extra := []
 	var i:int = sim.station
@@ -384,19 +385,12 @@ func _draw() -> void:
 	else: sim.security_panel.paint(self,sim)
 
 # A row of [key, label] pairs. Spaces split adjacent keycaps. Empty keys are status text.
+func stats_hint(x:float,y:float) -> void:
+	if results: line_at(x,y,results,MUTED,13)
+	else: Caps.row(self,x,y,[["F3","Скрыть"],["F4","Замер 20 с"]],MUTED,12)
+
 func prompts(items:Array,offset:=0,tint:=LIGHT,progress:=-1.0) -> void:
-	var spans := []
-	var width := 28.0+22*(items.size()-1)
-	for item in items:
-		for key in item[0].split(" ",false):
-			var text_width := font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
-			var cap := maxf(19,text_width+12)
-			spans.append([key,cap,text_width])
-			width += cap+3
-		if item[0]!="": width += 4
-		var label_width := font.get_string_size(item[1],HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
-		spans.append([item[1],label_width,0,item[0]!=""])
-		width += label_width
+	var width := 28.+Caps.width(items,13)
 	var x := floorf((size.x-width)*.5)
 	var y := size.y-34+offset
 	var left := x
@@ -406,23 +400,7 @@ func prompts(items:Array,offset:=0,tint:=LIGHT,progress:=-1.0) -> void:
 		Vector2(right,y+10),Vector2(right-6,y+16),Vector2(left+6,y+16),Vector2(left,y+10),Vector2(left,y-10)])
 	draw_colored_polygon(frame,Color("081522ed"))
 	draw_polyline(frame,Color("f6c47775"),1,true)
-	x += 14
-	for span in spans:
-		var length:float = span[1]
-		if span[2]:
-			var cap := Rect2(x,y-9,length,18)
-			draw_rect(Rect2(x+1,y-8,length-2,18),Color("ae7749"))
-			draw_rect(cap.grow_individual(-1,0,-1,0),GOLD)
-			draw_rect(cap.grow_individual(0,-1,0,-1),GOLD)
-			line_at(x+roundf((length-span[2])*.5),y+4,span[0],PANEL,12)
-			x += length+3
-		else:
-			if span[3]: x += 4
-			line_at(x,y+5,span[0],tint,13)
-			x += length
-			if x<right-15:
-				draw_rect(Rect2(x+10,y-1,2,2),GOLD)
-				x += 22
+	Caps.row(self,x+14,y+5,items,tint,13)
 	if progress>=0:
 		var track := Rect2(left+10,y+13,width-20,3)
 		draw_rect(track,Color("e5cdaa49"))
@@ -474,7 +452,7 @@ func results_menu() -> void:
 	draw_rect(box,Color("0c1a28fd"))
 	draw_rect(box.grow(-8),Color("ceaa705c"),false,1)
 	center(c.y-124-extra,badge,GOLD,14)
-	if not sim.review.times.is_empty(): center(c.y+165,"Tab     Разбор раунда   →",MINT,16)
+	if not sim.review.times.is_empty(): Caps.row(self,c.x,c.y+165,[["Tab","Разбор раунда"]],MINT,16,HORIZONTAL_ALIGNMENT_CENTER)
 	center(c.y-60-extra,title,LIGHT,34)
 	if match_over:
 		if duel.reason==duel.OUTCOMES[1]: detail += "     ·     %.1f с" % duel.elapsed
@@ -495,7 +473,7 @@ func results_menu() -> void:
 		rect.position -= offset
 		var sel := i==selection
 		draw_rect(rect,GOLD if sel else Color("203041"))
-		center(rect.position.y+29,choices()[i][1]+"     "+choices()[i][0],Color("101c2a") if sel else LIGHT,17)
+		Caps.row(self,rect.get_center().x,rect.position.y+29,[[choices()[i][1],choices()[i][0]]],PANEL if sel else LIGHT,17,HORIZONTAL_ALIGNMENT_CENTER,sel)
 	draw_set_transform(Vector2.ZERO)
 
 func spectator() -> void:
@@ -548,7 +526,7 @@ func menu() -> void:
 		if join and sim.stream.link and i==0: label = "Подключение…"
 		line_at(65,rect.position.y+28,label,Color("101c2a") if sel else LIGHT,17)
 		var key:String = entries[i][1]
-		line_at(345-font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x,rect.position.y+27,key,Color("463422") if sel else MUTED,13)
+		Caps.row(self,345,rect.position.y+26,[[key,""]],LIGHT,14,HORIZONTAL_ALIGNMENT_RIGHT,sel)
 	var info := "Тренировка    /    %02d:%02d" % [int(sim.run.elapsed)/60,int(sim.run.elapsed)%60]
 	if host:
 		info = "В эфире     /     %d из 8 зрителей" % sim.stream.clients.size()
@@ -568,7 +546,7 @@ func menu() -> void:
 	var hints := [["WASD","Ходьба"],["Мышь","Поворот камеры"],["C  /  X","Беседа  /  стул"],["H  /  ПКМ","Круги  /  осмотреться"],["E","Задание по подсказке"],["F  /  Ctrl","Имитация  /  автопилот"],["Tab","План карты"],["F3  /  F4","Статистика  /  замер FPS"]]
 	var note := ["Если прервать задание, шпион закашляется.","Повторить попытку можно через 1,25 с."]
 	if sim.scope and sim.duel.config.mode:
-		hints = [["WASD","Ходьба"],["Мышь","Осмотреться"],["T","Планшет"],["1–6","Камеры на планшете"],["G","Охрана и документы"],["F10","Вызвать на допрос"],[sim.controls.label(7),"Удерживать для обвинения"],["Tab","План карты"]]
+		hints = [["WASD","Ходьба"],["Мышь","Осмотреться"],["T","Планшет"],["1–6","Камеры на планшете"],["F8" if sim.controls.keys.has(KEY_G) else "G","Охрана и документы"],["F10","Вызвать на допрос"],[sim.controls.label(7),"Удерживать для обвинения"],["Tab","План карты"]]
 		note = ["Подойди к гостю на 3 м для допроса.","С планшета можно отмечать гостей."]
 	elif sim.scope:
 		var k = sim.controls
@@ -578,11 +556,11 @@ func menu() -> void:
 		note = ["%s   ·   Цепочки %d / %d" % [spy_clock(),sim.run.completed_chains(),sim.run.required],"Срыв задания выдаст тебя кашлем."]
 	elif view or join:
 		hints = [["WASD","Полёт камеры"],["Q  /  E","Ниже  /  выше"],["Shift","Ускорение"],["Мышь  /  колесо","Поворот  /  зум"],["Пробел","Слежение  /  полёт"],["C  /  V","Смена персонажа"],["H","Скрыть интерфейс"],["Esc","Меню зрителя"]]
-		note = ["Ведущий открывает трансляцию по F6.","Вход в эфир завершит твою тренировку."] if join else ["Зритель не управляет персонажами.","Задания шпиона скрыты."]
+		note = ["Трансляцию открывает ведущий в паузе.","Вход в эфир завершит твою тренировку."] if join else ["Зритель не управляет персонажами.","Задания шпиона скрыты."]
 	elif host:
-		note = ["Зрители могут войти по твоему IPv4 через F7.","Доступ без пароля. F6 закроет трансляцию."]
+		note = ["Для подключения сообщи зрителям свой IPv4.","Трансляция доступна без пароля."]
 	for i in hints.size():
-		line_at(448,122+i*32,hints[i][0],MINT,15)
+		Caps.row(self,448,122+i*32,[[hints[i][0],""]],MINT,15)
 		line_at(612,122+i*32,hints[i][1],LIGHT,15)
 	draw_line(Vector2(448,375),Vector2(823,375),Color("ffffff33"))
 	for i in 2: line_at(448,406+i*23,note[i],MUTED,15)
@@ -686,7 +664,8 @@ func interview_panel() -> void:
 			var hover:bool = can_ask and box.has_point(mouse)
 			draw_rect(box,Color("284855") if hover else (Color("1f4246") if selected else Color("182b3c")))
 			if selected: draw_rect(Rect2(box.position,Vector2(3,39)),MINT)
-			line_at(53,box.position.y+25,str(i+1),GOLD if can_ask else MUTED,15)
+			if can_ask: Caps.row(self,48,box.position.y+25,[[str(i+1),""]],GOLD,15)
+			else: line_at(53,box.position.y+25,str(i+1),MUTED,15)
 			line_at(87,box.position.y+25,question_label(i),MINT if selected else LIGHT,16)
 	line_at(562,117,"ПРОТОКОЛ",GOLD,14)
 	if d.history.is_empty():
@@ -697,7 +676,7 @@ func interview_panel() -> void:
 	var last := answer_count-answer_scroll
 	var first := maxi(0,last-ANSWER_ROWS)
 	if answer_count>ANSWER_ROWS:
-		line_at(743,117,"Колесо мыши    %d–%d из %d" % [first+1,last,answer_count],MUTED,14)
+		Caps.row(self,743,117,[["Колесо","%d–%d из %d" % [first+1,last,answer_count]]],MUTED)
 	for i in range(first,last):
 		var item = d.history[i]
 		var y:int = 157+(i-first)*30
@@ -721,12 +700,13 @@ func interview_panel() -> void:
 		if y==426: line_at(562,y,"Гостя ещё нет в журнале",MUTED,15)
 		draw_rect(RELEASE_BUTTON,Color("2a4252") if RELEASE_BUTTON.has_point(mouse) else Color("203041"))
 		if deciding:
-			line_at(807,566,"F10    Отпустить гостя",MINT,16)
+			Caps.row(self,896,566,[["F10","Отпустить гостя"]],MINT,16,HORIZONTAL_ALIGNMENT_CENTER)
 			draw_rect(ACCUSE_BUTTON,Color("844043") if ACCUSE_BUTTON.has_point(mouse) else Color("502d37"))
 			draw_rect(ACCUSE_BUTTON,Color("f9968255"),false,1)
-			line_at(57,566,"Пробел    Обвинить гостя № %02d" % guest,CORAL,16)
+			Caps.row(self,193,566,[["Пробел","Обвинить гостя № %02d" % guest]],CORAL,16,HORIZONTAL_ALIGNMENT_CENTER)
 		else:
-			line_at(794,566,"Дождитесь ответа" if pending else "F10    Завершить допрос",MUTED if pending else GOLD,16)
+			if pending: line_at(794,566,"Дождитесь ответа",MUTED,16)
+			else: Caps.row(self,896,566,[["F10","Завершить допрос"]],GOLD,16,HORIZONTAL_ALIGNMENT_CENTER)
 	elif d.interview==d.spy_index and pending:
 		line_at(562,395,"ВАШ ОТВЕТ",GOLD,14)
 		line_at(562,423,"Можно изменить выбор до конца отсчёта",MUTED,15)
@@ -735,7 +715,7 @@ func interview_panel() -> void:
 			var selected:bool = d.choice==value
 			var truthful:bool = d.answer_truth==bool(value)
 			draw_rect(box,MINT if selected else (Color("324d60") if box.has_point(mouse) else Color("23384c")))
-			line_at(box.position.x+22,468,("1    Да" if value else "2    Нет")+("    ·    Правда" if truthful else "    ·    Ложь"),PANEL if selected else LIGHT,16)
+			Caps.row(self,box.get_center().x,468,[["1" if value else "2",("Да" if value else "Нет")+("   ·   Правда" if truthful else "   ·   Ложь")]],PANEL if selected else LIGHT,16,HORIZONTAL_ALIGNMENT_CENTER,selected)
 	else:
 		line_at(562,395,"УЧАСТИЕ",GOLD,14)
 		line_at(562,433,"Вас допрашивают" if d.interview==d.spy_index else "Вы наблюдаете за допросом гостя",LIGHT,17)
@@ -745,8 +725,9 @@ func interview_panel() -> void:
 	if deciding: hint = other+" принимает решение"
 	elif pending: hint = "Ответ через %.1f с" % d.answer_left
 	elif d.interview_left<4: hint = "На новый вопрос не хватит времени"
-	elif can_ask: hint = "1–9    Задать вопрос"
-	if not deciding or not sim.scope: line_at(40,566,hint,MINT,17)
+	elif can_ask: hint = ""
+	if hint.is_empty(): Caps.row(self,40,566,[["1–9","Задать вопрос"]],MINT,17)
+	elif not deciding or not sim.scope: line_at(40,566,hint,MINT,17)
 	if sim.scope:
 		var active:bool = d.can_check() and answer_scroll==0
 		var caption := "Детектор отключён"
@@ -759,9 +740,10 @@ func interview_panel() -> void:
 				caption = ("Правда" if d.verdict==1 else "Ложь")+"    ·    "+caption
 			elif active:
 				ink = GOLD
-				caption = "Enter    Проверить ответ    ·    %d из %d" % [d.checks_left,d.config.checks]
+				caption = "Проверить ответ    ·    %d из %d" % [d.checks_left,d.config.checks]
 		draw_rect(CHECK_BUTTON,Color("284855") if active and CHECK_BUTTON.has_point(mouse) else Color("182b3c"))
-		line_at(391,566,caption,ink,16)
+		if active: Caps.row(self,562,566,[["Enter",caption]],ink,16,HORIZONTAL_ALIGNMENT_CENTER)
+		else: line_at(391,566,caption,ink,16)
 	else:
 		line_at(466,566,spy_clock()+"  ·  Пауза",MUTED,15)
 	if pending: draw_rect(Rect2(40,578,280*clampf(d.answer_left/4.0,0,1),2),MINT)
