@@ -301,10 +301,25 @@ func _draw() -> void:
 		line_at(70,y,("✓ " if t.done[i] else ("2/2 " if i>=6 else "1/2 "))+t.labels[i],MUTED if t.done[i] else LIGHT,13)
 		var room:String = sim.house.label(t.rooms[i])
 		line_at(342-font.get_string_size(room,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x,y,room,MUTED,13)
+	var bottom := 293
+	if t.stress_enabled:
+		var stress = t.stress
+		var hot:bool = stress.level>=stress.ALERT
+		var tint := MINT if stress.calming else (CORAL if hot else GOLD)
+		draw_rect(Rect2(24,bottom,338,38),PANEL)
+		line_at(43,bottom+23,"Стресс  %d" % floori(stress.level),tint,14)
+		draw_rect(Rect2(137,bottom+16,205,5),Color("354654"))
+		draw_rect(Rect2(137,bottom+16,2.05*stress.level,5),tint)
+		draw_rect(Rect2(137+2.05*stress.ALERT,bottom+13,2,11),LIGHT)
+		bottom += 42
+		if hot and not stress.calming:
+			draw_rect(Rect2(24,bottom,338,26),PANEL)
+			line_at(43,bottom+17,"Снизь стресс   ·   F  Прикрытие или беседа",GOLD,13)
+			bottom += 30
 	if sim.stream.listener.is_listening():
-		draw_rect(Rect2(24,293,338,37),PANEL)
-		draw_circle(Vector2(46,311),4,CORAL)
-		line_at(60,317,"В эфире     /     Зрители   %d из 8" % sim.stream.clients.size(),LIGHT,15)
+		draw_rect(Rect2(24,bottom,338,37),PANEL)
+		draw_circle(Vector2(46,bottom+18),4,CORAL)
+		line_at(60,bottom+24,"В эфире     /     Зрители   %d из 8" % sim.stream.clients.size(),LIGHT,15)
 	if show_stats:
 		draw_rect(Rect2(w-260,22,236,64),PANEL)
 		line_at(w-246,47,"%d FPS     /     %d NPC" % [Engine.get_frames_per_second(),sim.people.size()-1],MINT)

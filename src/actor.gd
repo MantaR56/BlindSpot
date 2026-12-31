@@ -20,6 +20,7 @@ var cursor := 0
 var rest := 0.0
 var phase := 0.0
 var action := "idle"
+var walking_time := 0.0
 var room := ""
 var last_sample := Vector2.ZERO
 var stuck := 0.0
@@ -154,6 +155,9 @@ func steer(house:Estate, people:Array, delta:float) -> Vector2:
 			push += gap.normalized()*near*1.8
 			if gap.dot(aim)<-.24: push+=Vector2(-aim.y,aim.x)*near*2.35
 	action = "walk"
+	# Guests also glance at their watches on the way to a new group.
+	walking_time += delta
+	if appearance%4==0 and fmod(walking_time+appearance*.37,43.)<1.65: action = "watch"
 	crowd_turn = push
 	return (aim+push).normalized()
 

@@ -66,6 +66,13 @@ func start() -> void:
 	watcher.viewer.select(watcher,0)
 	watcher.camera_tick(.1)
 	expect(watcher.viewer.target==-1,"free flight")
+	var baseline = host.stream.snapshot(host)
+	host.run.stress.raise_by(90)
+	expect(host.stream.snapshot(host)==baseline,"stress is private")
+	host.run.stress.delay = 0
+	host.advance(.02,Vector2.ZERO,false)
+	await tick(3)
+	expect(watcher.people[idx].action=="watch" and watcher.run.stress.level==0,"only the gesture is public")
 	host.player.position = Vector3(-4,0,-4.5)
 	for i in 12: host.advance(.016,Vector2.ZERO,true)
 	await tick(3)

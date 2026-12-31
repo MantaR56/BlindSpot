@@ -106,7 +106,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.6 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.7 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -168,6 +168,7 @@ func reset_world(count:int,as_sniper:=false) -> void:
 	scope = null
 	run = Training.new()
 	if house.terrace: run.use_port()
+	run.stress_enabled = duel.config.stress==1
 	run.required = duel.config.chains
 	if count>0 and ((screen=="training" and front.training_routes==1) or (in_match() and duel.is_spy() and duel.config.routes==1)):
 		# Keep the draw separate from the public lobby rules and actor appearance.
@@ -832,6 +833,10 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 			a.action = a.voice if a.voice else "idle"
 			a.turn(house.circles[party.joined]-a.place,delta)
 		else: a.action = "idle" if d==Vector2.ZERO else "walk"
+		if a==player and run.stress_enabled and duel.warmup<=0:
+			var busy:bool = run.active>=0 or run.cough_left>0 or security.stopped(0)
+			var relax:bool = cover_time>0 or a.chair>=0 or a.action in ["talk","listen","drink","read","inspect"]
+			if run.stress.tick(delta,a.action,busy,relax): a.action = "watch"
 		if security.stopped(a.pid) or a.action=="tablet":
 			a.body.animate(a.phase,0.0,a.action,delta)
 		else:

@@ -14,13 +14,14 @@ const HINTS := ["Попробуй обе роли в одиночной игре
 const PREFS := ["npc","quality","sensitivity","volume","music","play_music","fullscreen"]
 const RULES = preload("res://src/duel.gd").KEYS
 var training_venue := 0
+var stress_row := RULES.find("stress")+1
 var venue_row := RULES.find("venue")+1
 var training_routes := 0
 var route_row := RULES.find("routes")+1
 var mode_row := RULES.find("mode")+1
 var exit_lobby_row := RULES.size()+1
 var address_row := exit_lobby_row+1
-const LABELS := {"venue":"Карта","routes":"Маршруты","mode":"Режим","calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
+const LABELS := {"stress":"Стресс шпиона","venue":"Карта","routes":"Маршруты","mode":"Режим","calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
 var game
 const ORDER := [0,1,2,3,6,4,5]
 var salon := preload("res://src/salon.gd").new()
@@ -142,6 +143,7 @@ func rect(i:int) -> Rect2:
 			o = middle()
 			if game.duel.phase=="connecting": return Rect2(o+Vector2(324,378),Vector2(298,52))
 			if i==0: return Rect2(o+Vector2(512,554),Vector2(384,54))
+			if i==stress_row: return Rect2(o+Vector2(50,473),Vector2(378,41))
 			if i==venue_row: return Rect2(o+Vector2(50,429),Vector2(378,41))
 			if i==route_row: return Rect2(o+Vector2(50,385),Vector2(378,41))
 			if i==mode_row: return Rect2(o+Vector2(50,155),Vector2(378,44))
@@ -162,7 +164,7 @@ func change(key:String, current:int, step:int) -> int:
 		"chains": return clampi(current+step,1,6)
 		"minutes": return clampi(current+step,1,30)
 		"attempts": return clampi(current+step,1,5)
-		"venue","routes","mode","lies","spectators","fullscreen","play_music": return 1-current
+		"stress","venue","routes","mode","lies","spectators","fullscreen","play_music": return 1-current
 		"cough","quality": return posmod(current+step,3)
 		"volume","music": return clampi(current+5*step,0,100)
 		"sensitivity": return clampi(current+5*step,25,200)
@@ -317,6 +319,8 @@ func _input(e:InputEvent) -> void:
 					rows.insert(2,route_row)
 					rows.erase(venue_row)
 					rows.insert(3,venue_row)
+					rows.erase(stress_row)
+					rows.insert(4,stress_row)
 					selection = rows[posmod(rows.find(selection)+(-1 if up else 1),rows.size())]
 				elif page=="home": selection = ORDER[posmod(ORDER.find(selection)+(-1 if up else 1),ORDER.size())]
 				else: selection = posmod(selection+(-1 if up else 1),count())
@@ -520,6 +524,7 @@ func option(i:int,key:String,value:int) -> void:
 	var sel := selection==i
 	var caption := str(value)
 	match key:
+		"stress": caption = "Вкл." if value else "Выкл."
 		"venue": caption = "Лунная терраса" if value else "Особняк"
 		"routes": caption = "Случайные" if value else "Классика"
 		"mode": caption = "Контрразведка" if value else "Снайпер"
@@ -599,8 +604,10 @@ func lobby() -> void:
 	var help := "Детектор проверяет последний ответ."
 	if duel.config.calls==0: help = "Допросы в этом матче отключены."
 	elif duel.config.checks==0: help = "Допросы пройдут без детектора лжи."
-	txt(o+Vector2(50,493),help,15,SOFT,383)
-	txt(o+Vector2(50,519),hint,15,CORAL if duel.error else MINT,383)
+	if not duel.error:
+		if selection==stress_row: hint = "При стрессе шпион поглядывает на часы."
+		elif selection in [7,8,9,10]: hint = help
+	txt(o+Vector2(50,539),hint,15,CORAL if duel.error else MINT,383)
 	for i in RULES.size():
 		var key:String = RULES[i]
 		option(i+1,key,duel.config[key])
@@ -687,7 +694,7 @@ func _draw() -> void:
 	if page=="home" and preload("res://src/archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.9.6",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),"0.9.7",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)
