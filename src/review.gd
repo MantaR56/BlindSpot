@@ -61,7 +61,7 @@ func rebuild(game) -> void:
 	for i in frames.size():
 		var room:String = game.house.zone(frames[i][spy])
 		if room!=last_room:
-			events.append([times[i],room,false])
+			events.append([times[i],game.house.label(room),false])
 			last_room = room
 	for item in notes:
 		if item[0]>=times[0] or times[0]<1.:

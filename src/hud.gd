@@ -285,7 +285,7 @@ func _draw() -> void:
 	draw_rect(Rect2(24,22,3,267),GOLD)
 	line_at(43,54,"B L I N D   S P O T",GOLD,20)
 	line_at(236,53,"Цели    %d / %d" % [t.completed_chains(),t.required],MINT,16)
-	line_at(43,84,sim.player.room,LIGHT,18)
+	line_at(43,84,sim.house.label(sim.player.room),LIGHT,18)
 	var clock := spy_clock()
 	var clock_color := CORAL if t.final_left>=0 or sim.duel.time_left<=60 else GOLD
 	line_at(342-font.get_string_size(clock,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x,84,clock,clock_color,15)
@@ -299,7 +299,7 @@ func _draw() -> void:
 		draw_circle(Vector2(52,y-5),9,tint,t.done[i],-1.0 if t.done[i] else 1.2,true)
 		line_at(48,y,str(chain+1),PANEL if t.done[i] else tint,13)
 		line_at(70,y,("✓ " if t.done[i] else ("2/2 " if i>=6 else "1/2 "))+t.labels[i],MUTED if t.done[i] else LIGHT,13)
-		var room:String = t.ROOMS[i]
+		var room:String = sim.house.label(t.rooms[i])
 		line_at(342-font.get_string_size(room,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x,y,room,MUTED,13)
 	if sim.stream.listener.is_listening():
 		draw_rect(Rect2(24,293,338,37),PANEL)
@@ -320,19 +320,19 @@ func _draw() -> void:
 	elif t.active==t.PIANO:
 		var gap:float = t.elapsed-t.last_press
 		var cue := "Отпусти" if t.was_held else ("Подожди…" if gap<t.GAP else "Нажми ещё раз")
-		tip = [["","Шифр   %d / 3" % int(t.progress)],["E",cue],["","%.1f с" % maxf(0,t.DEADLINE-gap)]]
+		tip = [["",("Морзе   %d / 3" if t.outdoor else "Шифр   %d / 3") % int(t.progress)],["E",cue],["","%.1f с" % maxf(0,t.DEADLINE-gap)]]
 	elif t.active>=0: tip = [["E","Удерживай   ·   "+t.labels[t.active]]]
 	elif sim.cover_time>0: tip = [["","Обычное действие"],["WASD","Прервать"]]
 	elif sim.party.approach>=0: tip = [["","Подходите к группе"],["C","Отмена"]]
 	elif sim.party.joined>=0:
 		tip = [["","Говорите" if sim.player.action=="talk" else "Слушаете"],["C","Выйти из беседы"]]
 	elif i>=0:
-		tip = [["F",t.COVERS[i]]]
+		tip = [["F",t.covers[i]]]
 		if i>=6 and not t.done[t.destinations.find(i)]:
 			tip.append(["","Сначала  ·  "+t.labels[t.destinations.find(i)]])
 		elif t.available(i) and t.final_left<0 and sim.duel.warmup<=0:
 			if i==t.PIANO: tip.append(["E","Три нажатия с паузами"])
-			elif i==t.WINDOW and not sim.facing_window: tip.append(["","Посмотри на город" if sim.house.terrace else "Поверни камеру к окну"])
+			elif i==t.WINDOW and not sim.facing_window: tip.append(["","Найди маяк справа от залива" if sim.house.terrace else "Поверни камеру к окну"])
 			else: tip.append(["E","Удерживай   ·   "+t.labels[i]])
 	elif sim.social>=0: tip = [["F",sim.SOCIAL[sim.social][3]]]
 	elif sim.blocked_nearby(): tip = [["","Архив закрыт для гостей"]]
@@ -349,7 +349,7 @@ func _draw() -> void:
 	if sim.duel.security.stopped(0):
 		tip = [["","Проверка документов   ·   %.1f с" % sim.duel.security.doc_left]]
 		extra.clear()
-	elif sim.duel.security.blocked(i) and t.available(i):
+	elif sim.duel.security.blocked(i,t.rooms) and t.available(i):
 		tip = [["","Задание под охраной   ·   %d с" % ceili(sim.duel.security.guard_left)]]
 	if extra: prompts(extra,-38,MINT)
 	prompts(tip,0,CORAL if t.cough_left>0 else LIGHT,t.progress/t.TIMES[t.active] if t.active>=0 else -1.0)
@@ -457,8 +457,8 @@ func results_menu() -> void:
 		var trail := PackedStringArray()
 		for event in sim.run.events:
 			if event.event=="task" and sim.run.labels.find(event.value)>=6:
-				var room = sim.run.ROOMS[sim.run.labels.find(event.value)]
-				trail.append("%02d:%02d  %s" % [event.ms/60000,(event.ms/1000)%60,room])
+				var room = sim.run.rooms[sim.run.labels.find(event.value)]
+				trail.append("%02d:%02d  %s" % [event.ms/60000,(event.ms/1000)%60,sim.house.label(room)])
 		center(c.y+15,"   ·   ".join(trail.slice(-3)) if trail.size() else "Шпион не успел выполнить ни одного задания",MINT,14)
 	if match_over and not duel.connected:
 		center(c.y+123,"Второй игрок вышел",MUTED,15)
@@ -660,7 +660,7 @@ func interview_panel() -> void:
 			draw_rect(box,Color("284855") if hover else (Color("1f4246") if selected else Color("182b3c")))
 			if selected: draw_rect(Rect2(box.position,Vector2(3,39)),MINT)
 			line_at(53,box.position.y+25,str(i+1),GOLD if can_ask else MUTED,15)
-			line_at(87,box.position.y+25,d.QUESTIONS[i],MINT if selected else LIGHT,16)
+			line_at(87,box.position.y+25,question_label(i),MINT if selected else LIGHT,16)
 	line_at(562,117,"ПРОТОКОЛ",GOLD,14)
 	if d.history.is_empty():
 		line_at(562,158,"Ответов пока нет",MUTED,16)
@@ -675,7 +675,7 @@ func interview_panel() -> void:
 		var item = d.history[i]
 		var y:int = 157+(i-first)*30
 		line_at(562,y,str(item[0]+1),GOLD,14)
-		line_at(590,y,d.QUESTIONS[item[0]],LIGHT,14)
+		line_at(590,y,question_label(item[0]),LIGHT,14)
 		if sim.scope and d.verified.has(i):
 			var truth:bool = d.verified[i]==1
 			line_at(882,y,"Правда" if truth else "Ложь",MINT if truth else CORAL,14)
@@ -739,3 +739,8 @@ func interview_panel() -> void:
 		line_at(466,566,spy_clock()+"  ·  Пауза",MUTED,15)
 	if pending: draw_rect(Rect2(40,578,280*clampf(d.answer_left/4.0,0,1),2),MINT)
 	draw_set_transform(Vector2.ZERO)
+
+func question_label(i:int) -> String:
+	if sim.house.terrace and i<6:
+		return ["Вы были у розы ветров?","Вы были на причале?","Вы были в диспетчерской?","Вы были на бельведере?","Вы были на радиопосту?","Вы были в кафе?"][i]
+	return sim.duel.QUESTIONS[i]

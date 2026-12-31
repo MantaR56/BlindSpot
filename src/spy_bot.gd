@@ -34,6 +34,7 @@ func blend_in(game) -> void:
 func plan(game) -> void:
 	job = jobs.pop_front()
 	var choices:Array = [game.house.extra_approaches[job-6]] if job>=6 else  [game.house.chairs[1-game.house.resident]-Vector2(0,1.32)] if job==Training.TABLE else APPROACHES[job]
+	if game.house.terrace and job<5: choices = [Training.Port.ACCESS[job]]
 	var destination:Vector2 = choices[rng.randi_range(0,choices.size()-1)]
 	path = game.house.route(game.player.place,destination,true)
 	if job==Training.TABLE and not path.is_empty(): path.append(destination+Vector2(0,.5))
@@ -78,7 +79,7 @@ func tick(game,dt:float) -> void:
 	if security.stopped(0) or run.release_required:
 		game.advance(dt,Vector2.ZERO,false)
 		return
-	if job>=0 and security.blocked(job):
+	if job>=0 and security.blocked(job,run.rooms):
 		if security.diversions_left>0 and security.guard_left<21.0:
 			var destination:int = (security.guard_room+rng.randi_range(1,5))%6
 			security.request(game.duel,security.DIVERT,destination)

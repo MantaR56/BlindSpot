@@ -39,7 +39,7 @@ func recenter(game) -> void:
 
 func facade(game) -> String:
 	var officer = _agent(game)
-	return game.house.zone(officer.place) if officer else "Особняк"
+	return game.house.label(game.house.zone(officer.place)) if officer else "Особняк"
 
 func _shoulder(game,officer,dt:float) -> void:
 	game.pitch = clampf(game.pitch,-.88,.68)

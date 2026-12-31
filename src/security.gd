@@ -72,8 +72,8 @@ func tick(dt:float) -> void:
 func stopped(pid:int) -> bool:
 	return pid>=0 and pid==_held and doc_left>0
 
-func blocked(station:int) -> bool:
-	return guard_room>=0 and station>=0 and station<Training.ROOMS.size() and Training.ROOMS[station]==ROOMS[guard_room]
+func blocked(station:int,rooms:Array=Training.ROOMS) -> bool:
+	return guard_room>=0 and station>=0 and station<rooms.size() and rooms[station]==ROOMS[guard_room]
 
 func write(data:PackedByteArray,off:int) -> void:
 	data[off] = docs_left

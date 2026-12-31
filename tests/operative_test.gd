@@ -67,14 +67,14 @@ func test() -> void:
 	spy.duel.local_tick(10)
 	await tick()
 	var index:int = spy.stream.order.find(0)
-	spy.player.position = Vector3(0,0,-1.62)
+	spy.player.position = Vector3(-4,0,-4.5)
 	spy.advance(.02,Vector2.ZERO,false)
 	sniper.duel.call_guest(index)
 	sniper.duel.accuse(index)
 	sniper.duel.order(0,index)
 	await tick()
 	expect(spy.duel.interview<0 and spy.duel.phase=="playing" and spy.duel.security.docs_left==3,"out of range")
-	agent.position = Vector3(0,0,.7)
+	agent.position = Vector3(-4,0,-2.3)
 	agent.velocity = Vector3.ZERO
 	await tick()
 	var key := InputEventKey.new()
@@ -103,7 +103,7 @@ func test() -> void:
 	var sec = spy.duel.security
 	var copy = sniper.duel.security
 	spy.advance(.1,Vector2.ZERO,true)
-	expect(spy.run.active==0,"start ring before document check")
+	expect(spy.run.active==0,"start compass before document check")
 	sniper.duel.order(sec.DOC,index)
 	await tick()
 	var start_pos:Vector3 = spy.player.position
@@ -120,7 +120,7 @@ func test() -> void:
 	radio_key.keycode = KEY_1
 	sniper._input(radio_key)
 	await tick()
-	expect(copy.blocked(0) and sec.blocked(10) and not sec.blocked(1),"guard locks both gallery stations")
+	expect(copy.blocked(0) and sec.blocked(7,spy.run.rooms) and not sec.blocked(1),"guard locks both gallery stations")
 	spy.advance(.05,Vector2.ZERO,false)
 	spy.advance(.05,Vector2.ZERO,true)
 	expect(spy.run.active<0,"cannot start protected mission")

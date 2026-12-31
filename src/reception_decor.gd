@@ -52,7 +52,7 @@ static func bead(h,p:Vector3,size:Vector3,dye:=GOLD) -> void:
 	h.instance(p,size,dye,Basis.IDENTITY,"leaf")
 
 static func chair(h,s:int) -> void:
-	var p := Vector3(-9.5+1.14*s,0,14.32)
+	var p := Vector3(-9.5+1.14*s,0,h.targets[5].y)
 	h.DECOR.shade(h,p.x,p.z,.98,.93)
 	for side in [-1,1]:
 		for leg in [-1,1]:

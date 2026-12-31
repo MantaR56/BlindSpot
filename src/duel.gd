@@ -4,7 +4,7 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://src/audience.gd")
 const PORT := 28732
-const MAGIC := 0x46445342 # BSDF
+const MAGIC := 0x47445342 # BSDG
 const HEADER := 7
 const Security = preload("res://src/security.gd")
 const SECURITY_OFFSET := 84
@@ -90,7 +90,7 @@ func _reset_series() -> void:
 
 const MARKS := ["Метка снята","Под наблюдением","Вне подозрений","Сброс всех меток"]
 const Missions = preload("res://src/training.gd")
-const TASKS := Missions.JOBS + Missions.ALT_JOBS
+const TASKS := Missions.JOBS + Missions.ALT_JOBS + Missions.Port.JOBS + Missions.Port.ALT
 var remote_notes := []
 var notes_sent := false
 var notes_done := false

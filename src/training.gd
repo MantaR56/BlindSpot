@@ -6,7 +6,17 @@ const JOBS := ["Подменить кольцо","Оставить жучок","
 const ALT_JOBS := ["Оставить лист","Принять передачу","Спрятать кольцо","Подать сигнал","Открыть тайник","Забрать ключ"]
 const PAIRS := [[0,2],[1,3],[4,5]]
 var destinations := [6,7,8,9,10,11]
+const Port = preload("res://src/port_jobs.gd")
 var labels := JOBS.duplicate()
+var rooms := ROOMS
+var covers := COVERS
+var outdoor := false
+
+func use_port():
+	outdoor = true
+	labels = Port.JOBS.duplicate()
+	rooms = Port.ROOMS
+	covers = Port.COVERS
 
 func configure_routes(mask:int) -> void:
 	for i in PAIRS.size():
@@ -15,7 +25,7 @@ func configure_routes(mask:int) -> void:
 		for j in 2:
 			var start:int = pair[j]
 			destinations[start] = CHAINS + int(pair[1-j if swap else j])
-			labels[start+CHAINS] = ALT_JOBS[start] if swap else JOBS[start+CHAINS]
+			labels[start+CHAINS] = (Port.ALT if outdoor else ALT_JOBS)[start] if swap else (Port.JOBS if outdoor else JOBS)[start+CHAINS]
 
 const ROOMS := ["Галерея","Бар","Библиотека","Зимний сад","Музыкальный зал","Салон","Салон","Музыкальный зал","Бар","Библиотека","Галерея","Зимний сад"]
 const COVERS := ["Осмотреть","Взять бокал","Изучить бумаги","Полюбоваться видом","Посмотреть ноты","Почитать меню","Осмотреть","Слушать","Проверить замок","Осмотреть","Осмотреть","Читать почту"]

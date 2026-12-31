@@ -106,7 +106,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.5 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.6 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -167,6 +167,7 @@ func reset_world(count:int,as_sniper:=false) -> void:
 	viewer = null
 	scope = null
 	run = Training.new()
+	if house.terrace: run.use_port()
 	run.required = duel.config.chains
 	if count>0 and ((screen=="training" and front.training_routes==1) or (in_match() and duel.is_spy() and duel.config.routes==1)):
 		# Keep the draw separate from the public lobby rules and actor appearance.
@@ -655,7 +656,7 @@ func mimic() -> void:
 	if viewer or run.cough_left>0 or pilot>0 or run.progress>0 or cover_time>0: return
 	party.leave()
 	if station>=0:
-		cover = Training.MASKS[station]
+		cover = (Training.Port.MASKS if house.terrace else Training.MASKS)[station]
 		cover_facing = objective_position(station)-player.place
 	elif social>=0:
 		cover = SOCIAL[social][2]
@@ -751,22 +752,27 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 		if pilot<=0 or dir!=Vector2.ZERO: set_pilot(false)
 	station = -1
 	social = -1
-	if player.place.y>9:
+	if not house.terrace and player.place.y>9:
 		for i in SOCIAL.size():
 			if player.place.distance_to(SOCIAL[i][0])<SOCIAL[i][1]:
 				social = i
 				break
 	for i in house.tables.size():
 		var offset:Vector2 = (player.place-house.tables[i]).abs()
-		if offset.x<(1.39 if i==0 else 2.26) and offset.y<1.78:
+		if house.terrace:
+			if offset.length()<1.78: station = i
+		elif offset.x<(1.39 if i==0 else 2.26) and offset.y<1.78:
 			station = i
 	if player.place.distance_to(house.targets[3])<1.85: station = Training.WINDOW
-	if social==2: station = Training.PIANO
+	if social==2 or (house.terrace and player.place.distance_to(house.targets[4])<1.78): station = Training.PIANO
 	for j in house.extra_targets.size():
 		if player.place.distance_to(house.extra_targets[j])<1.65:
 			station = j+6
 			break
 	facing_window = practice.facing if practice else Vector2.UP.rotated(-yaw-orbit).dot(Vector2.DOWN)>.78 and absf(pitch)<.69
+	if house.terrace and not practice:
+		var bearing := player.place.direction_to(Vector2(35,52))
+		facing_window = Vector2.UP.rotated(-yaw-orbit).dot(bearing)>.94 and absf(pitch)<.62
 	if dir!=Vector2.ZERO:
 		cover_time=0
 		party.leave()
@@ -775,7 +781,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 	cover_time = maxf(0,cover_time-delta)
 	var permitted := pilot<=0 and cover_time<=0 and dir==Vector2.ZERO
 	if station==Training.WINDOW and not facing_window: permitted = false
-	if security.stopped(0) or security.blocked(station):
+	if security.stopped(0) or security.blocked(station,run.rooms):
 		# An imposed stop cancels work without the voluntary interruption penalty.
 		permitted = false
 		if run.active>=0:
@@ -814,7 +820,7 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 		elif a!=player or pilot>0:
 			d = a.steer(house,people,delta)
 		elif run.active>=0:
-			a.action = Training.ACTS[station]
+			a.action = (Training.Port.ACTS if house.terrace else Training.ACTS)[station]
 			a.turn(objective_position(station)-a.place,delta)
 		elif cover_time>0:
 			a.action = cover

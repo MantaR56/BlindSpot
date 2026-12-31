@@ -92,7 +92,7 @@ func paint(hud,game) -> void:
 		hud.draw_rect(Rect2(x,y,236,53),hud.PANEL)
 		hud.line_at(x+12,y+20,"Под охраной" if guard else "Отвлечение",tint,14)
 		hud.line_at(x+178,y+20,"%02d с" % ceili(timer),tint,14)
-		hud.line_at(x+12,y+42,s.ROOMS[room],hud.LIGHT,15)
+		hud.line_at(x+12,y+42,game.house.label(s.ROOMS[room]),hud.LIGHT,15)
 		y += 55
 	if s.doc_left>0 and (sniper or _stopped(game)):
 		hud.draw_rect(Rect2(x,y,236,53),hud.PANEL)
@@ -139,5 +139,5 @@ func paint(hud,game) -> void:
 		var valid := _room_allowed(game,i)
 		if i==s.guard_room: hud.draw_rect(Rect2(x+6,top,224,24),Color("642f305e"))
 		hud.line_at(x+13,top+17,str(i+1),hud.GOLD if valid else hud.MUTED,14)
-		hud.line_at(x+37,top+17,s.ROOMS[i],hud.LIGHT if valid else hud.MUTED,14)
+		hud.line_at(x+37,top+17,game.house.label(s.ROOMS[i]),hud.LIGHT if valid else hud.MUTED,14)
 		if visits & (1<<i): hud.draw_circle(Vector2(x+213,top+12),4,hud.MINT)

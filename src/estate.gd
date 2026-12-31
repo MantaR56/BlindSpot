@@ -24,10 +24,11 @@ var trace_mask := 0
 func apply_traces(mask:int) -> void:
 	if trace_mask==mask: return
 	trace_mask = mask
-	var swapped := bool(mask&1)
-	exhibit.rotation.z = -1.08 if swapped else 1.08
-	exhibit.material_override.albedo_color = Color("c5dcf2" if swapped else "ffc35e")
-	exhibit.material_override.emission = Color("233c56" if swapped else "452006")
+	if exhibit:
+		var swapped := bool(mask&1)
+		exhibit.rotation.z = -1.08 if swapped else 1.08
+		exhibit.material_override.albedo_color = Color("c5dcf2" if swapped else "ffc35e")
+		exhibit.material_override.emission = Color("233c56" if swapped else "452006")
 	for group in trace_groups:
 		var changed := bool(mask & (1 << (absi(group)-1)))
 		for node in trace_groups[group]: node.visible = changed==(group>0)
@@ -257,7 +258,8 @@ func setup(outdoor:=false) -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("ffe6cf")
 	e.ambient_light_energy = .54
-	preload("res://src/estate_city.gd").build(self,e)
+	if terrace: preload("res://src/harbour.gd").build(self,e)
+	else: preload("res://src/estate_city.gd").build(self,e)
 	env.environment = e
 	add_child(env)
 	var sun := DirectionalLight3D.new()
@@ -272,7 +274,9 @@ func setup(outdoor:=false) -> void:
 		preload("res://src/terrace.gd").build(self)
 	else:
 		mansion()
-	stations()
+		stations()
+	bake()
+	navigation()
 
 func mansion() -> void:
 	box(Vector3(0,5.1,4),Vector3(28,.2,27),"ceiling")
@@ -402,7 +406,8 @@ func stations() -> void:
 	for x in [-.54,.54]: spot(Vector2(x,15.72),targets[3],"look")
 	preload("res://src/reception_decor.gd").setup(self)
 	if not terrace: cornice()
-	bake()
+
+func navigation() -> void:
 	for restricted in [false,true]:
 		var grid := AStarGrid2D.new()
 		grid.region = Rect2i(-25,-17,51,51)
@@ -467,3 +472,8 @@ func shortcut(a:Vector2, path:PackedVector2Array, guest:bool) -> PackedVector2Ar
 		result.append(a)
 		i=j+1
 	return result
+
+# Keep the six fact bits stable for testimony, guards and saved events.
+const PORT_NAMES := {"Галерея":"Роза ветров","Бар":"Причал","Библиотека":"Диспетчерская","Зимний сад":"Бельведер","Музыкальный зал":"Радиопост","Салон":"Кафе","Архив":"Таможня"}
+func label(value:String) -> String:
+	return PORT_NAMES.get(value,value) if terrace else value

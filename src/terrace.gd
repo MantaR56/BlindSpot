@@ -42,23 +42,23 @@ static func build(h) -> void:
 	h.solid(Vector3(6,1.5,-6.25),Vector3(.1,3,5.5),4)
 	h.solid(Vector3(9.5,1.5,-3.5),Vector3(2.84,3,.18),4)
 	h.box(Vector3(9.5,.018,-3.5),Vector3(2.8,.025,.13),"be363a")
-	for x in [7.5,9.5,11.5,-10,-3,0,3]:
-		h.spot(Vector2(x,-7),Vector2(x,-9),"inspect")
+	preload("res://src/port_jobs.gd").build(h)
 	for s in [-1,1]:
-		for z in [-5.6,4.2,12.7]:
-			planter(h,Vector2(s*6,z),Vector2(.86,2.7))
-		for z in [-6.0,1.25,8.85,15.95]:
+		for z in [-6.,1.25,8.85,15.95]:
 			Decor.palm(h,s*12.18,z,1.09)
-		for x in [1.55,4.68]:
-			Decor.palm(h,s*x,16.05,.84)
-		pergola(h,Vector3(9.5*s,0,5.55+9.95*s))
-	Decor.music(h)
-	Decor.lounge(h)
-	Decor.fountain(h)
-	for p in h.tables:
-		h.box(Vector3(p.x,1.145,p.y),Vector3(1.29 if p.x==0 else 3.25,.059,1.244),"malachite")
-	for x in [-10,-3,0,3,8,11]:
-		h.spot(Vector2(x,7.8),Vector2(x,2),"idle")
+	for p in [Vector2(-6,1),Vector2(6,5),Vector2(-5,9),Vector2(5,11)]:
+		planter(h,p,Vector2(.86,2.7))
+	for p in [Vector3(-9,0,5),Vector3(-9.5,0,11.5)]:
+		pergola(h,p)
+	for p in [Vector2(-3,4),Vector2(3,4),Vector2(0,-4),Vector2(-3,0),Vector2(3,0),Vector2(-9,-.5),Vector2(10,4),Vector2(0,11),Vector2(8,14),Vector2(0,7)]:
+		h.salon(p.x,p.y)
+	h.circles.append(h.targets[5])
+	for x in [-11,-8,-5,-2,1,4,7,10]:
+		for z in [-7.5,-5.,-2.,1.,3.,6.,8.,10.,13.,15.]:
+			var point := Vector2(x,z)
+			if h.walls.any(func(r): return r.grow(.62).has_point(point)): continue
+			if h.seats.any(func(a): return a.p.distance_to(point)<.85): continue
+			h.spot(point,Vector2(0,4),"idle")
 
 static func planter(h,p:Vector2,size:Vector2) -> void:
 	var base := Vector3(p.x,0,p.y)

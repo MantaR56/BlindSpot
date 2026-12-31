@@ -116,7 +116,7 @@ func draw(hud,game) -> void:
 		hud.draw_rect(rect,Color("28404a"))
 		hud.draw_texture_rect_region(atlas.get_texture(),rect,Rect2(i*PIXELS,0,PIXELS,PIXELS))
 		hud.line_at(96,y+23,"№ %02d" % game.scope.number(id),hud.MINT if active else hud.LIGHT,17)
-		hud.line_at(96,y+43,room,hud.MUTED,12)
+		hud.line_at(96,y+43,game.house.label(room),hud.MUTED,12)
 		y += 60
 	if paged: hud.line_at(38,y+16,"Колесо   ·   Листать",hud.MUTED,13)
 

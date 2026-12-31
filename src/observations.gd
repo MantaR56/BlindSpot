@@ -36,6 +36,7 @@ func observe(game,id:int,dt:float) -> void:
 	dwell += dt
 	var actor = game.people[id]
 	var label:String = ACTIONS.get(actor.action,"Наблюдает")
+	if game.house.terrace and actor.action=="look": label = "Смотрит на залив"
 	var key:String = game.house.zone(actor.place)+label
 	if dwell<.35 or key==previous: return
 	previous = key
@@ -95,7 +96,7 @@ func draw(hud,scope) -> void:
 		if i%2==0: hud.draw_rect(Rect2(x-8,line-22,600,32),Color("173145"))
 		hud.line_at(x,line,hud.sim.review.stamp(entry[0]),hud.MUTED,15)
 		hud.line_at(x+83,line,"№ %02d"%scope.number(entry[1]) if entry[1]>=0 else "—",hud.GOLD,15)
-		hud.line_at(x+162,line,entry[2],hud.LIGHT,15)
+		hud.line_at(x+162,line,hud.sim.house.label(entry[2]),hud.LIGHT,15)
 		hud.line_at(x+352,line,entry[3],hud.MINT,15)
 	hud.line_at(x,y+398,"← →   Гость      Home   Все      Колесо   Листать      F2   Закрыть",hud.LIGHT,15)
 	hud.line_at(x,y+427,"Время матча идёт",hud.CORAL,14)

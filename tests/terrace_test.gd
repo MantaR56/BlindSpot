@@ -22,8 +22,16 @@ func test():
 	var roof = game.house
 	expect(roof.terrace and game.scope!=null,"sniper on roof")
 	var origin := Vector2(0,4)
-	var bot = preload("res://src/spy_bot.gd")
-	for group in bot.APPROACHES + [roof.extra_approaches]:
+	var jobs = preload("res://src/port_jobs.gd")
+	for mask in 8:
+		game.run.configure_routes(mask)
+		for i in 12:
+			expect(roof.zone(jobs.POINTS[i])==game.run.rooms[i],"zone %d"%i)
+			expect(roof.trace_groups.has(i+1) and roof.trace_groups.has(-i-1),"trace %d"%i)
+			if i<6:
+				expect(game.run.rooms[i]!=game.run.rooms[game.run.destinations[i]],"cross-zone chain")
+				expect(game.run.labels[i+6]==(jobs.JOBS[i+6] if game.run.destinations[i]==i+6 else jobs.ALT[i]),"route label")
+	for group in [jobs.ACCESS]:
 		for point in group:
 			expect(not roof.route(origin,point,false).is_empty(),"objective %s"%point)
 	for seat in roof.seats:

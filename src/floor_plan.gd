@@ -29,12 +29,14 @@ const ROOMS := [
 	["Зимний сад",Rect2(-6,9,12,8),Vector2(0,10.72),"153c3e"],
 	["Музыкальный зал",Rect2(6,9,7,8),Vector2(9.5,13.35),"1b3046"]
 ]
+var house
 var terrace := false
 var canvas:Control
 var font:Font
 
 static func draw(hud,sim) -> void:
 	var plan := new()
+	plan.house = sim.house
 	plan.terrace = sim.house.terrace
 	plan.canvas = hud
 	plan.font = hud.font
@@ -68,7 +70,7 @@ func render(game) -> void:
 	var room:String = "Внешний периметр" if game.scope or replay else game.house.zone(game.player.place)
 	if replay: room = game.house.zone(game.review.frames[game.review.row()][game.review.spy])
 	if game.scope and game.duel.config.mode and not replay: room = game.scope.facade(game)
-	text(51,41,room,13,MINT)
+	text(51,41,house.label(room),13,MINT)
 	var alert_room := ""
 	var alert_color := CORAL
 	if not replay:
@@ -78,7 +80,7 @@ func render(game) -> void:
 			alert_room = s.ROOMS[idx]
 			var label := "Охрана" if s.guard_room>=0 else "Отвлечение"
 			alert_color = CORAL if s.guard_room>=0 else MINT
-			text(210,41,"%s   ·   %s   ·   %d с" % [label,alert_room,ceili(maxf(s.guard_left,s.diversion_left))],14,alert_color,360,HORIZONTAL_ALIGNMENT_CENTER)
+			text(210,41,"%s   ·   %s   ·   %d с" % [label,house.label(alert_room),ceili(maxf(s.guard_left,s.diversion_left))],14,alert_color,360,HORIZONTAL_ALIGNMENT_CENTER)
 	if game.scope and not replay:
 		var inset := OVERVIEW_CENTER-ESTATE_CENTER*OVERVIEW
 		canvas.draw_set_transform(offset+inset*scale,0,Vector2.ONE*scale*OVERVIEW)
@@ -108,9 +110,9 @@ func render(game) -> void:
 		var tint := MINT if active else (CORAL if entry[0]=="Архив" else IVORY)
 		var px := 14 if entry[0]=="Музыкальный зал" else 16
 		if game.scope and entry[0]!="Музыкальный зал": px += 2
-		var span := font.get_string_size(entry[0],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+12
+		var span := font.get_string_size(house.label(entry[0]),HORIZONTAL_ALIGNMENT_LEFT,-1,px).x+12
 		canvas.draw_rect(Rect2(pos-Vector2(span*.5,12),Vector2(span,24)),Color("06141edb"))
-		text(pos.x-span*.5,pos.y+5,entry[0],px,tint,span,HORIZONTAL_ALIGNMENT_CENTER)
+		text(pos.x-span*.5,pos.y+5,house.label(entry[0]),px,tint,span,HORIZONTAL_ALIGNMENT_CENTER)
 	if replay:
 		review_sheet(game)
 	elif game.scope:
@@ -188,11 +190,12 @@ func furniture() -> void:
 	if terrace:
 		for r in [5.1,4.85,3.8]: ring(at(0,4),r*PX,FINE,2)
 		for s in [-1,1]:
-			var center := at(9.5*s,5.55+s*9.95)
+			var center := at(-9,5) if s<0 else at(-9.5,11.5)
 			canvas.draw_rect(Rect2(center-Vector2(57,28),Vector2(114,56)),BRASS,false,1)
 			for z in [-6.0,1.25,8.85,15.95]: dot(at(s*12.18,z),6,MINT)
-			for z in [-5.6,4.2,12.7]:
-				canvas.draw_rect(Rect2(at(s*6,z)-Vector2(9,29),Vector2(18,58)),Color("337661"))
+			for point in house.targets+house.extra_targets:
+				dot(O+point*PX,6,BRASS)
+		return
 	else: interior()
 	fixtures()
 
@@ -319,7 +322,7 @@ func spy_sheet(game) -> void:
 		var y:int = 178+i*59
 		var step:int = state.step_for(i)
 		var point:Vector2 = O+game.objective_position(step)*PX
-		var pos:Vector2 = point+(shifts[i] if step<6 else Vector2(30 if point.x<330 else -30,-18))
+		var pos:Vector2 = point+(shifts[i] if step<6 and not terrace else Vector2(30 if point.x<330 else -30,-18))
 		var done:bool = state.done[step]
 		var tone := MINT if done else GOLD
 		if pos.distance_to(here)<32:
@@ -334,7 +337,7 @@ func spy_sheet(game) -> void:
 		badge(pos,i,tone,done)
 		badge(Vector2(SIDE+21,y+1),i,tone,done)
 		text(SIDE+49,y,state.labels[step],17,MUTED if done else IVORY)
-		text(SIDE+49,y+19,("2/2   "+state.ROOMS[step] if step>=6 else state.ROOMS[step]+"   →   "+state.ROOMS[state.destinations[i]]),13,MINT if done else MUTED)
+		text(SIDE+49,y+19,("2/2   "+house.label(state.rooms[step]) if step>=6 else house.label(state.rooms[step])+"   →   "+house.label(state.rooms[state.destinations[i]])),13,MINT if done else MUTED)
 		line(Vector2(SIDE+6,y+33),Vector2(1019,y+33),FINE)
 	player(here,angle)
 	player(Vector2(SIDE+20,555),-.35)
