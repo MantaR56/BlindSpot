@@ -25,6 +25,7 @@ func setup(game) -> void:
 	address.size = Vector2(307,48)
 	address.add_theme_font_size_override("font_size",19)
 	address.text_submitted.connect(func(_value): activate(0))
+	resized.connect(_place_address)
 	address.hide()
 
 func menu_open(on:bool) -> void:
@@ -34,6 +35,9 @@ func menu_open(on:bool) -> void:
 	address.hide()
 	if not on: sim.stream.error = ""
 
+func _place_address() -> void:
+	address.position = size*.5+Vector2(-388,-53)
+
 func join_form(on:bool) -> void:
 	if not on and not sim.viewer:
 		sim.stream.close()
@@ -41,7 +45,7 @@ func join_form(on:bool) -> void:
 	selection = 0
 	address.visible = on
 	if on:
-		address.position = size*.5+Vector2(-388,-53)
+		_place_address()
 		address.grab_focus()
 		address.select_all()
 	queue_redraw()

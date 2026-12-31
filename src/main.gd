@@ -64,7 +64,24 @@ var arm := 4.0
 var distance_setting := 4.0
 var refresh := 0.0
 
+# Change the logical canvas of the window, keeping HUD, camera projections
+# and input in one coordinate system. Small windows still shrink uniformly.
+static func canvas_size(pixels:Vector2i,screen_height:int) -> Vector2i:
+	var limit := maxf(1.,screen_height/1080.)
+	if pixels.x<1280*limit or pixels.y<720*limit:
+		return Vector2i(1280,720)
+	return Vector2i((Vector2(pixels)/limit).round())
+
+func fit_window() -> void:
+	var window := get_window()
+	var target := canvas_size(window.size,DisplayServer.screen_get_size(window.current_screen).y)
+	if window.content_scale_size!=target:
+		window.content_scale_size = target
+
 func _ready() -> void:
+	if get_viewport() is Window and DisplayServer.get_name()!="headless":
+		get_window().size_changed.connect(fit_window,CONNECT_DEFERRED)
+		fit_window()
 	var prefs := ConfigFile.new()
 	if prefs.load("user://preferences.cfg")==OK:
 		for key in settings:
@@ -108,7 +125,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.8 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.9 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return

@@ -66,10 +66,7 @@ func setup(owner_game) -> void:
 		address.add_theme_stylebox_override(id,panel)
 	address.text_submitted.connect(func(_value): activate(0))
 	address.text_changed.connect(func(_value): notice="")
-	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	get_viewport().size_changed.connect(fit_canvas)
 	resized.connect(position_form)
-	fit_canvas()
 	address.hide()
 	show_home()
 
@@ -95,24 +92,6 @@ func _switch(next:String, focus:int=0) -> void:
 		position_form()
 		address.grab_focus()
 		address.select_all()
-	queue_redraw()
-
-# The poster keeps scaling with the window. Controls stay at a fixed screen
-# size per monitor, shrinking uniformly only when the full layout cannot fit.
-# Scaling the Control itself keeps the LineEdit, hit tests and drawing aligned.
-func fit_canvas() -> void:
-	var vp := get_viewport()
-	var canvas := vp.get_visible_rect().size
-	if canvas.x<=0 or canvas.y<=0: return
-	var pixel := vp.get_screen_transform().get_scale().abs() if vp is Window else Vector2.ONE
-	if pixel.x<=0 or pixel.y<=0: return
-	var limit := 1.0
-	if vp is Window and DisplayServer.get_name()!="headless":
-		limit = maxf(1.0,DisplayServer.screen_get_size(get_window().current_screen).y/1080.)
-	var available := canvas*pixel
-	var factor := minf(limit,minf(available.x/1280.,available.y/720.))
-	scale = Vector2.ONE*factor/pixel
-	size = canvas/scale
 	queue_redraw()
 
 func position_form() -> void:
