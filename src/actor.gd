@@ -21,7 +21,15 @@ var rest := 0.0
 var phase := 0.0
 var action := "idle"
 var patrol := false
-var walking_time := 0.0
+# Only the authority chooses itineraries. Replicas receive normal action/pose frames.
+var recent: Array[Vector2] = []
+var next_watch := 0.
+var watch_left := 0.
+var visit_time := 0.
+var gesture := ""
+var gesture_start := 0.
+var greeting := Vector2.ZERO
+var stride := 1.
 var room := ""
 var last_sample := Vector2.ZERO
 var stuck := 0.0
@@ -59,11 +67,15 @@ func setup(id:int, kind:String, seed_value:int, variant: int = -1) -> void:
 	body.rotation.y = rng.randf_range(-PI,PI)
 	rest = rng.randf_range(.1,2.4)
 	phase = rng.randf()*TAU
+	next_watch = rng.randf_range(4.,35.)
 
 func release(house: Estate) -> void:
 	if seat>=0:
 		house.seats[seat].owner = -1
 	seat = -1
+	visit_time = 0.
+	watch_left = 0.
+	gesture = ""
 	points.clear()
 	rest = 0
 	cursor = 0
@@ -71,9 +83,15 @@ func release(house: Estate) -> void:
 	think_in = 0
 	crowd_turn = Vector2.ZERO
 
+# Open-air idle spots all face the centre, but each is a different destination.
+func visit_location(s:Dictionary) -> Vector2:
+	return s.p if s.action=="idle" else s.face
+
 func choose(house: Estate) -> void:
 	var pick := -1
 	var best := -1.0
+	# Occasionally browse a neighbourhood instead of always crossing the map.
+	var local := restricted and rng.randf()<.45
 	for i in house.seats.size():
 		var s := house.seats[i]
 		var pt: Vector2 = s.p
@@ -84,10 +102,13 @@ func choose(house: Estate) -> void:
 		if patrol and s.action in ["talk","visit"]: continue
 		var score := rng.randf() / (1.0+distance*.029)
 		if patrol and house.zone(pt)!=house.zone(place): score *= 4.0
+		if local and distance<6.5: score *= 1.42
+		if restricted and visit_location(s) in recent: score *= .28
 		if s.action=="talk":
 			score *= 1.19
 			if house.occupied_hubs.has(s.face): score *= 1.42
 		if s.action==preference and rng.randf()<.24: score *= 1.55
+		if s.action=="visit" and preference=="talk": score *= 1.55
 		if not restricted and house.zone(pt)=="Архив": score *= 1.4
 		if score>best:
 			pick = i
@@ -98,26 +119,59 @@ func choose(house: Estate) -> void:
 		rest = .7
 		return
 	seat = pick
+	if restricted: stride = rng.randf_range(.89,1.05)
 	house.seats[pick].owner = pid
 	cursor = 0
 	last_sample = place
 	stuck = 0.0
 
+func begin_visit(house:Estate, people:Array, s:Dictionary) -> void:
+	gesture = ""
+	if patrol or s.action=="visit": return
+	recent.push_front(visit_location(s))
+	if recent.size()>2: recent.pop_back()
+	if s.action=="talk": return
+	# A gesture happens once per visit, after settling in and before leaving.
+	gesture_start = rng.randf_range(.35,maxf(.35,rest-2.25))
+	if s.action=="idle":
+		var nearest := 3.2
+		for other in people:
+			if other==self or other.hub>=0 or other.chair>=0: continue
+			var distance := place.distance_to(other.place)
+			if distance>=nearest or not house.clear_segment(place,other.place,restricted): continue
+			greeting = other.place
+			nearest = distance
+		if nearest<3.2 and rng.randf()<(.85 if preference=="talk" else .45):
+			gesture = "wave"
+			gesture_start = .25
+		elif rng.randf()<.48:
+			gesture = "watch"
+	elif s.action=="inspect" and s.face==house.tables[0] and rng.randf()<.33:
+		gesture = "swap"
+	elif s.action=="read" and rng.randf()<.33:
+		gesture = "file"
+
+func rest_pose(house:Estate, people:Array, delta:float) -> void:
+	var s := house.seats[seat]
+	if visit_time==0.: begin_visit(house,people,s)
+	visit_time += delta
+	var focus:Vector2 = s.face
+	action = "idle"
+	if s.action=="talk":
+		if voice: action = voice
+	elif s.action!="visit" and visit_time>.24 and rest>.33:
+		action = s.action
+		if gesture and visit_time>=gesture_start and visit_time<gesture_start+1.65:
+			action = gesture
+			if gesture=="wave": focus = greeting
+	turn(focus-place,delta)
+
 func steer(house:Estate, people:Array, delta:float) -> Vector2:
 	decision_time += delta
 	if rest>0:
 		rest -= delta
-		if seat>=0:
-			var s := house.seats[seat]
-			turn(s.face-place,delta)
-			action = s.action
-			if action=="visit": action = "idle"
-			if action=="idle" and rest<2.1: action = "watch" if appearance%2 else "wave"
-			if action=="inspect" and s.face==house.tables[0] and appearance%3==0: action = "swap"
-			if action=="read" and appearance%3==1: action = "file"
-			if action=="talk": action = voice if voice else "idle"
-		else:
-			action = "idle"
+		if seat>=0: rest_pose(house,people,delta)
+		else: action = "idle"
 		if rest<=0: release(house)
 		return Vector2.ZERO
 	if seat<0: choose(house)
@@ -127,6 +181,7 @@ func steer(house:Estate, people:Array, delta:float) -> Vector2:
 	if cursor>=points.size():
 		rest = rng.randf_range(8.0,16.0) if house.seats[seat].action=="talk" else rng.randf_range(3.2,8.0)
 		if patrol: rest = rng.randf_range(.45,1.3)
+		elif house.seats[seat].action==preference: rest *= 1.16
 		reached += 1
 		action = "idle"
 		return Vector2.ZERO
@@ -146,6 +201,14 @@ func steer(house:Estate, people:Array, delta:float) -> Vector2:
 	if cursor<points.size()-1 and place.distance_to(points[cursor])<.9 and house.clear_segment(place,points[cursor+1],restricted):
 		cursor += 1
 		aim = (points[cursor]-place).normalized()
+	# Use elapsed walking time, independent of the throttled obstacle scan.
+	if restricted:
+		next_watch -= delta
+		if next_watch<=0.:
+			watch_left = 1.55
+			next_watch = rng.randf_range(29.,61.)
+		watch_left = maxf(0.,watch_left-delta)
+	action = "watch" if watch_left>0 else "walk"
 	think_in -= delta
 	if think_in>0: return (aim+crowd_turn).normalized()
 	think_in = .066
@@ -158,10 +221,6 @@ func steer(house:Estate, people:Array, delta:float) -> Vector2:
 		if near>0:
 			push += gap.normalized()*near*1.8
 			if gap.dot(aim)<-.24: push+=Vector2(-aim.y,aim.x)*near*2.35
-	action = "walk"
-	# Guests also glance at their watches on the way to a new group.
-	walking_time += delta
-	if appearance%4==0 and fmod(walking_time+appearance*.37,43.)<1.65: action = "watch"
 	crowd_turn = push
 	return (aim+push).normalized()
 
@@ -179,7 +238,7 @@ func step(d:Vector2,delta:float) -> void:
 	turn(d,delta)
 	var nose := -body.transform.basis.z
 	var heading := nose.dot(Vector3(d.x,0,d.y))
-	var target := nose*1.65*maxf(0,heading)
+	var target := nose*1.65*maxf(0,heading)*(stride if seat>=0 else 1.)
 	if heading<.75:
 		velocity = velocity.move_toward(Vector3.ZERO,delta*3.0)
 	if seat>=0 and cursor<points.size() and place.distance_to(points[cursor])<.85:

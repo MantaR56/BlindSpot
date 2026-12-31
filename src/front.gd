@@ -22,9 +22,11 @@ var venue_row := RULES.find("venue")+1
 var training_routes := 0
 var route_row := RULES.find("routes")+1
 var mode_row := RULES.find("mode")+1
-var exit_lobby_row := RULES.size()+1
+var preset_row := RULES.size()+1
+var exit_lobby_row := preset_row+1
+var guide := preload("res://src/map_guide.gd").new()
 var address_row := exit_lobby_row+1
-const LABELS := {"staff":"Персонал","stress":"Стресс шпиона","venue":"Карта","routes":"Маршруты","mode":"Режим","calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
+const LABELS := {"preset":"Формат партии","staff":"Персонал","stress":"Стресс шпиона","venue":"Карта","routes":"Маршруты","mode":"Режим","calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
 var game
 const ORDER := [0,1,2,3,6,4,5]
 var salon := preload("res://src/salon.gd").new()
@@ -83,6 +85,7 @@ func show_lobby() -> void:
 func _switch(next:String, focus:int=0) -> void:
 	if page=="salon": salon.close(game)
 	capture = -1
+	guide.opened = false
 	page = next
 	selection = focus
 	notice = ""
@@ -112,7 +115,7 @@ func left() -> Vector2:
 	return Vector2(roundf(clampf(size.x*.0625,64,128)),roundf((size.y-720)*.5))
 
 func middle() -> Vector2:
-	return (size*.5-Vector2(473,320)).round()
+	return (size*.5-Vector2(560,330)).round()
 
 func count() -> int:
 	match page:
@@ -145,20 +148,18 @@ func rect(i:int) -> Rect2:
 		"lobby":
 			o = middle()
 			if game.duel.phase=="connecting": return Rect2(o+Vector2(324,378),Vector2(298,52))
-			if i==0: return Rect2(o+Vector2(512,554),Vector2(384,54))
-			if i==staff_row: return Rect2(o+Vector2(50,482),Vector2(378,34))
-			if i==stress_row: return Rect2(o+Vector2(50,445),Vector2(378,34))
-			if i==venue_row: return Rect2(o+Vector2(50,408),Vector2(378,34))
-			if i==route_row: return Rect2(o+Vector2(50,371),Vector2(378,34))
-			if i==mode_row: return Rect2(o+Vector2(50,155),Vector2(378,44))
-			if i==exit_lobby_row: return Rect2(o+Vector2(50,554),Vector2(378,54))
-			if i==address_row: return Rect2(o+Vector2(196,42),Vector2(224,43))
-			var y := 115+(i-1)*38+(45 if i>RULES.find("calls") else 0)
-			return Rect2(o+Vector2(512,y),Vector2(384,35))
+			if i==0: return Rect2(o+Vector2(603,575),Vector2(476,52))
+			if i==exit_lobby_row: return Rect2(o+Vector2(40,575),Vector2(516,52))
+			if i==address_row: return Rect2(o+Vector2(308,29),Vector2(248,42))
+			if i==venue_row: return Rect2(o+Vector2(40,92),Vector2(516,135))
+			if i==preset_row: return Rect2(o+Vector2(603,85),Vector2(476,41))
+			var left_rows := [mode_row,route_row,stress_row,staff_row]
+			if i in left_rows: return Rect2(o+Vector2(40,334+45*left_rows.find(i)),Vector2(516,40))
+			return Rect2(o+Vector2(603,134+(i-1)*38+(39 if i>6 else 0)),Vector2(476,34))
 	return Rect2()
 
 func adjustable(i:int) -> bool:
-	return (page=="training" and i in [3,4]) or (page=="salon" and i<4) or (page=="settings" and i<PREFS.size()) or (page=="lobby" and i>0 and i<=RULES.size())
+	return (page=="training" and i in [3,4]) or (page=="salon" and i<4) or (page=="settings" and i<PREFS.size()) or (page=="lobby" and i>0 and i<=preset_row)
 
 func change(key:String, current:int, step:int) -> int:
 	match key:
@@ -244,6 +245,8 @@ func activate(index:int, step:int=1) -> void:
 			if game.duel.phase=="connecting" or index==exit_lobby_row: game.home()
 			elif index==0:
 				if game.duel.connected: game.duel.toggle_ready()
+			elif index==preset_row:
+				game.duel.set_preset(posmod(game.duel.preset_index()+step,4))
 			elif index==address_row:
 				if step==0 or game.addresses.size()==1:
 					if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
@@ -288,6 +291,10 @@ func _input(e:InputEvent) -> void:
 		queue_redraw()
 		return
 	if not game or not is_visible_in_tree() or not (e is InputEventKey) or not e.pressed: return
+	if page=="lobby" and guide.opened:
+		get_viewport().set_input_as_handled()
+		guide.key(self,e)
+		return
 	if page=="home" and e.keycode==KEY_F9:
 		get_viewport().set_input_as_handled()
 		game.load_replay()
@@ -318,31 +325,30 @@ func _input(e:InputEvent) -> void:
 				elif page=="lobby" and game.duel.phase!="connecting":
 					# Follow the visual order of both columns.
 					var rows := range(count())
-					rows.erase(mode_row)
-					rows.insert(1,mode_row)
-					rows.erase(route_row)
-					rows.insert(2,route_row)
-					rows.erase(venue_row)
-					rows.insert(3,venue_row)
-					rows.erase(stress_row)
-					rows.insert(4,stress_row)
-					if staff_row>0:
-						rows.erase(staff_row)
-						rows.insert(5,staff_row)
+					var priority := [venue_row,mode_row,route_row,stress_row,staff_row,preset_row]
+					for i in priority:
+						rows.erase(i)
+						rows.insert(priority.find(i)+1,i)
 					selection = rows[posmod(rows.find(selection)+(-1 if up else 1),rows.size())]
 				elif page=="home": selection = ORDER[posmod(ORDER.find(selection)+(-1 if up else 1),ORDER.size())]
 				else: selection = posmod(selection+(-1 if up else 1),count())
 		KEY_LEFT,KEY_RIGHT:
-			if adjustable(selection) or (page=="lobby" and selection==address_row):
+			if page=="lobby" and selection==venue_row: guide.show_map(int(e.keycode==KEY_RIGHT))
+			elif adjustable(selection) or (page=="lobby" and selection==address_row):
 				activate(selection,1 if e.keycode==KEY_RIGHT else -1)
 		_:
-			if not e.echo: activate(selection,0 if page=="lobby" and selection==address_row else 1)
+			if page=="lobby" and selection==venue_row: guide.show_map(game.duel.config.venue)
+			elif not e.echo: activate(selection,0 if page=="lobby" and selection==address_row else 1)
 	queue_redraw()
 
 func _gui_input(e:InputEvent) -> void:
 	if capture>=0: return
 	if not game or not is_visible_in_tree(): return
 	if not (e is InputEventMouseMotion or e is InputEventMouseButton): return
+	if page=="lobby" and guide.opened:
+		guide.mouse(self,e)
+		accept_event()
+		return
 	if page=="home" and preload("res://src/archive.gd").exists() and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and Rect2(left()+Vector2(0,657),Vector2(303,42)).has_point(e.position):
 		accept_event()
 		game.load_replay()
@@ -372,10 +378,13 @@ func _gui_input(e:InputEvent) -> void:
 			if e.button_index==MOUSE_BUTTON_LEFT:
 				if page=="salon":
 					activate(i,-1 if e.position.x<box.get_center().x+93 else 1)
+				elif page=="lobby" and i==venue_row:
+					guide.show_map(int(e.position.x>box.get_center().x))
 				elif page=="lobby" and i==address_row:
 					var d:float = box.end.x-e.position.x
 					activate(i,0 if d>=52 else (-1 if d>=29 else 1))
 				else: activate(i,-1 if e.position.x<box.end.x-98 else 1)
+			elif page=="lobby" and i==venue_row: return
 			elif adjustable(i) and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 				activate(i,1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
 		return
@@ -533,6 +542,7 @@ func option(i:int,key:String,value:int) -> void:
 	var box := rect(i)
 	var sel := selection==i
 	var caption := str(value)
+	if key=="preset": caption = game.duel.PRESET_NAMES[value]
 	match key:
 		"staff": caption = "—" if game.duel.config.mode else ("Выкл." if value==0 else str(value))
 		"stress": caption = "Вкл." if value else "Выкл."
@@ -548,7 +558,7 @@ func option(i:int,key:String,value:int) -> void:
 		"minutes": caption += " мин"
 		"cough": caption = ["По облику","Мужской","Женский"][value]
 	var mid := box.get_center()
-	var half := 98 if key in ["mode","venue"] else 60
+	var half := 98 if key in ["mode","venue","preset"] else 60
 	var x := box.end.x-half-38
 	draw_rect(box,Color("214149") if sel else Color("122e3bee"))
 	if sel: draw_rect(Rect2(box.position,Vector2(3,box.size.y)),GOLD)
@@ -564,58 +574,56 @@ func lobby() -> void:
 	var duel = game.duel
 	var o := middle()
 	draw_rect(Rect2(Vector2.ZERO,size),Color("04101aa6"))
-	var box := Rect2(o,Vector2(946,640))
-	draw_rect(box,Color("0a1a26fa"))
-	draw_rect(Rect2(o+Vector2(473,0),Vector2(473,640)),Color("112935f3"))
+	var box := Rect2(o,Vector2(1120,660))
+	draw_rect(box,Color("091a27"))
+	draw_rect(Rect2(o+Vector2(580,0),Vector2(540,660)),Color("102532"))
 	draw_rect(box.grow(-8),RULE,false,1)
-	for x in [8,938]:
-		for y in [8,632]:
+	for x in [8,1112]:
+		for y in [8,652]:
 			var p := o+Vector2(x,y)
-			line(p,p+Vector2(40*signi(473-x),0),GOLD,2)
-			line(p,p+Vector2(0,40*signi(320-y)),GOLD,2)
+			line(p,p+Vector2(40*signi(560-x),0),GOLD,2)
+			line(p,p+Vector2(0,40*signi(330-y)),GOLD,2)
 	if duel.phase=="connecting":
 		emblem(o+Vector2(473,231))
 		txt(o+Vector2(0,328),"Подключение к лобби…",30,IVORY,946,HORIZONTAL_ALIGNMENT_CENTER)
 		button(0,"Отмена")
 		return
-	txt(o+Vector2(50,76),"Лобби",38)
+	if guide.opened:
+		guide.paint(self,o)
+		return
+	txt(o+Vector2(40,59),"Лобби",32)
+	var mine := 0 if duel.is_host else 1
+	txt(o+Vector2(176,56),"Серия   %d  :  %d" % [duel.wins[mine],duel.wins[1-mine]],16,GOLD)
 	var loc := "Локальная сеть"
 	if duel.is_host and not game.addresses.is_empty():
 		loc = "Скопировано" if copied>0 else game.addresses[ip_index%game.addresses.size()]
 		if game.addresses.size()>1: loc += "    ‹   ›"
-		if selection==address_row: draw_rect(rect(address_row),SEA)
+		draw_rect(rect(address_row),SEA if selection!=address_row else Color("235058"))
 	elif not duel.is_host: loc = "Вы в сети"
-	txt(o+Vector2(184,70),loc,17,MINT,237,HORIZONTAL_ALIGNMENT_RIGHT)
-	txt(o+Vector2(512,68),"ПРАВИЛА МАТЧА",18,GOLD)
-	txt(o+Vector2(752,68),"Версия  %02d" % duel.revision,14,SOFT,144,HORIZONTAL_ALIGNMENT_RIGHT)
-	for x in [50,512]: line(o+Vector2(x,101),o+Vector2(x+382,101),RULE)
-	txt(o+Vector2(50,139),"Счёт",17,SOFT)
-	var mine := 0 if duel.is_host else 1
-	txt(o+Vector2(145,139),"Вы   %d  :  %d   Соперник" % [duel.wins[mine],duel.wins[1-mine]],16,GOLD,283,HORIZONTAL_ALIGNMENT_RIGHT)
-	txt(o+Vector2(512,373),"ДОПРОСЫ",17,GOLD)
-	line(o+Vector2(619,367),o+Vector2(896,367),RULE)
+	txt(o+Vector2(312,56),loc,16,MINT,232,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(603,55),"П Р А В И Л А    М А Т Ч А",17,GOLD)
+	txt(o+Vector2(875,55),"%d мин   /   %d из 6 цепочек" % [duel.config.minutes,duel.config.chains],15,IVORY,204,HORIZONTAL_ALIGNMENT_RIGHT)
+	for x in [40,603]: line(o+Vector2(x,77),o+Vector2(556 if x==40 else 1079,77),RULE)
+	guide.cards(self,rect(venue_row))
+	txt(o+Vector2(603,387),"Д О П Р О С Ы",15,GOLD)
+	line(o+Vector2(741,381),o+Vector2(1079,381),RULE)
 	var field:bool = duel.config.mode==1
-	var observer := "Оперативник" if field else "Снайпер"
-	var task := "Вычислить шпиона среди гостей"
 	for i in 2:
-		var y := 237+i*78
-		var me:bool = duel.is_host==(i==0)
+		var x := 40+i*264
 		var ready_now:bool = duel.host_ready if i==0 else duel.guest_ready
 		var status := "Готов" if ready_now else "Не готов"
 		if i==1 and not duel.connected: status = "Нет игрока"
 		var accent := MINT if ready_now else GOLD
-		diamond(o+Vector2(61,y-8),9,accent)
-		diamond(o+Vector2(61,y-8),4,INK)
-		var spy:bool = duel.host_spy==(i==0)
-		var role := "Шпион" if spy else observer
-		txt(o+Vector2(86,y),role+("  ·  Вы" if me else ""),20)
-		txt(o+Vector2(289,y-2),status,16,accent,139,HORIZONTAL_ALIGNMENT_RIGHT)
-		if field and not spy: Caps.row(self,o.x+86,o.y+y+28,[["WASD","Ходьба"],["T","Планшет"]],SOFT,14)
-		else: txt(o+Vector2(86,y+28),"Цепочек до победы   %d из 6" % duel.config.chains if spy else task,15,SOFT)
+		var role := "Шпион" if duel.host_spy==(i==0) else ("Оперативник" if field else "Снайпер")
+		draw_rect(Rect2(o+Vector2(x,242),Vector2(252,78)),SEA)
+		diamond(o+Vector2(x+20,264),5,accent)
+		txt(o+Vector2(x+34,269),"Вы" if i==mine else "Соперник",14,SOFT)
+		txt(o+Vector2(x+135,269),status,14,accent,102,HORIZONTAL_ALIGNMENT_RIGHT)
+		txt(o+Vector2(x+15,303),role,21)
 	var hint := "Игра начнётся, когда оба будут готовы."
 	if duel.is_host and not duel.connected: hint = "Передай второму игроку свой IPv4."
 	if duel.error: hint = duel.error
-	line(o+Vector2(50,362),o+Vector2(428,362),RULE)
+
 	var help := "Детектор проверяет последний ответ."
 	if duel.config.calls==0: help = "Допросы в этом матче отключены."
 	elif duel.config.checks==0: help = "Допросы пройдут без детектора лжи."
@@ -623,10 +631,12 @@ func lobby() -> void:
 		if selection==stress_row: hint = "70+  ·  Часы чаще       90+  ·  Кашель"
 		elif selection==staff_row: hint = "Персонал доступен в режиме «Снайпер»." if field else "Свидетели могут выдать шпиона снайперу."
 		elif selection in [7,8,9,10]: hint = help
-	txt(o+Vector2(50,539),hint,15,CORAL if duel.error else MINT,383)
+	if selection==venue_row and not duel.error: hint = "Открой карту, чтобы посмотреть задания и улики."
+	txt(o+Vector2(40,543),hint,15,CORAL if duel.error else MINT,516)
+	option(preset_row,"preset",duel.preset_index())
 	for i in RULES.size():
 		var key:String = RULES[i]
-		option(i+1,key,duel.config[key])
+		if i+1!=venue_row: option(i+1,key,duel.config[key])
 	button(exit_lobby_row,"В главное меню")
 	var agreed:bool = duel.host_ready if duel.is_host else duel.guest_ready
 	if duel.connected: button(0,"Снять готовность" if agreed else "Я готов")

@@ -23,6 +23,15 @@ const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 49152
 const TIMEOUT := 8.0
 const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5,"calls":2,"duration":60,"checks":2,"lies":1,"mode":0,"routes":1,"venue":0,"stress":1,"staff":2}
+# Presets set the pace. The venue, mode and independent modifiers stay as chosen.
+const PRESET_NAMES := ["Быстрая","Классическая","Длинная","Своя"]
+const PRESETS := [
+	{"minutes":7,"chains":3,"npc":20,"attempts":1,"calls":1,"duration":30,"checks":1},
+	{"minutes":DEFAULTS.minutes,"chains":DEFAULTS.chains,"npc":DEFAULTS.npc,"attempts":DEFAULTS.attempts,"calls":DEFAULTS.calls,"duration":DEFAULTS.duration,"checks":DEFAULTS.checks},
+	{"minutes":22,"chains":6,"npc":42,"attempts":3,"calls":3,"duration":60,"checks":2},
+]
+const CUSTOM := 3
+const CUSTOM_FLAG := 1 << 5
 const KEYS := ["npc","minutes","attempts","spectators","cough","chains","calls","duration","checks","lies","mode","routes","venue","stress","staff"]
 const RULE_OFFSETS := [8,9,10,11,12,75,76,77,78,79,MODE_OFFSET,MODE_OFFSET+2,MODE_OFFSET+3,MODE_OFFSET+4,MODE_OFFSET+5]
 const LOW := [8,1,1,0,0,1,0,30,0,0,0,0,0,0,0]
@@ -37,6 +46,8 @@ var connected := false
 var error := ""
 var addresses := PackedStringArray()
 var config := DEFAULTS.duplicate()
+var _custom_selected := false
+var _saved_custom := {}
 var revision := 1
 var host_ready := false
 var guest_ready := false
@@ -259,6 +270,8 @@ func close() -> void:
 	listener.stop()
 	_drop()
 	config = DEFAULTS.duplicate()
+	_custom_selected = false
+	_saved_custom.clear()
 	_clear_match()
 	phase = "idle"
 	is_host = false
@@ -304,6 +317,29 @@ func join(ip:String,port := PORT) -> bool:
 		return false
 	return true
 
+func preset_index() -> int:
+	if _custom_selected: return CUSTOM
+	for i in PRESETS.size():
+		var matches := true
+		for key in PRESETS[i]:
+			if config[key]!=PRESETS[i][key]:
+				matches = false
+				break
+		if matches: return i
+	return CUSTOM
+
+func set_preset(index:int) -> void:
+	if phase!="lobby" or index<0 or index>CUSTOM or index==preset_index(): return
+	if not is_host:
+		# One revision-bound request instead of a burst of stale per-rule edits.
+		_command(RULE,KEYS.size(),index)
+		return
+	if preset_index()==CUSTOM:
+		for key in PRESETS[0]: _saved_custom[key] = config[key]
+	_custom_selected = index==CUSTOM
+	config.merge(_saved_custom if _custom_selected else PRESETS[index],true)
+	_rules_changed()
+
 func set_rule(key:String,value:int) -> void:
 	var i := KEYS.find(key)
 	if phase!="lobby" or i<0 or value<LOW[i] or value>HIGH[i] or config[key]==value: return
@@ -312,6 +348,10 @@ func set_rule(key:String,value:int) -> void:
 		_command(RULE,i,value)
 		return
 	config[key] = value
+	if PRESETS[0].has(key): _custom_selected = true
+	_rules_changed()
+
+func _rules_changed() -> void:
 	calls_left = config.calls
 	revision += 1
 	host_ready = false
@@ -531,6 +571,7 @@ func _state(snapshot := PackedByteArray()) -> void:
 	for i in KEYS.size(): data[RULE_OFFSETS[i]] = config[KEYS[i]]
 	data[13] = PHASES.find(phase)
 	data[14] = int(host_ready) | int(guest_ready)<<1 | int(final_phase)<<2 | int(host_back)<<3 | int(guest_back)<<4
+	if _custom_selected: data[14] |= CUSTOM_FLAG
 	data[15] = attempts_left
 	data[16] = last_miss+1
 	data[17] = _outcome
@@ -640,6 +681,7 @@ func _apply(data:PackedByteArray) -> bool:
 	phase = PHASES[data[13]]
 	if phase=="lobby":
 		_clear_match()
+	if not is_host: _custom_selected = (data[14]&CUSTOM_FLAG)!=0
 	host_ready = (data[14]&1)!=0
 	guest_ready = (data[14]&2)!=0
 	final_phase = (data[14]&4)!=0
@@ -741,6 +783,7 @@ func _receive(kind:int,data:PackedByteArray) -> bool:
 	match kind:
 		RULE:
 			if data[8]<KEYS.size(): set_rule(KEYS[data[8]],data[9])
+			elif data[8]==KEYS.size(): set_preset(data[9])
 		READY:
 			if phase=="lobby" and data[8]<=1:
 				guest_ready = data[8]==1
