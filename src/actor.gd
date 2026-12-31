@@ -20,6 +20,7 @@ var cursor := 0
 var rest := 0.0
 var phase := 0.0
 var action := "idle"
+var patrol := false
 var walking_time := 0.0
 var room := ""
 var last_sample := Vector2.ZERO
@@ -80,7 +81,9 @@ func choose(house: Estate) -> void:
 		if s.owner!=-1 or (restricted and house.zone(pt)=="Архив"): continue
 		var distance := place.distance_to(pt)
 		if distance<1.6: continue
+		if patrol and s.action in ["talk","visit"]: continue
 		var score := rng.randf() / (1.0+distance*.029)
+		if patrol and house.zone(pt)!=house.zone(place): score *= 4.0
 		if s.action=="talk":
 			score *= 1.19
 			if house.occupied_hubs.has(s.face): score *= 1.42
@@ -123,6 +126,7 @@ func steer(house:Estate, people:Array, delta:float) -> Vector2:
 		cursor+=1
 	if cursor>=points.size():
 		rest = rng.randf_range(8.0,16.0) if house.seats[seat].action=="talk" else rng.randf_range(3.2,8.0)
+		if patrol: rest = rng.randf_range(.45,1.3)
 		reached += 1
 		action = "idle"
 		return Vector2.ZERO

@@ -67,7 +67,7 @@ func start() -> void:
 	watcher.camera_tick(.1)
 	expect(watcher.viewer.target==-1,"free flight")
 	var baseline = host.stream.snapshot(host)
-	host.run.stress.raise_by(90)
+	host.run.stress.raise_by(80)
 	expect(host.stream.snapshot(host)==baseline,"stress is private")
 	host.run.stress.delay = 0
 	host.advance(.02,Vector2.ZERO,false)

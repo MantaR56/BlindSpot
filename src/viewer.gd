@@ -19,6 +19,7 @@ func apply(game, data:PackedByteArray) -> bool:
 	var outdoor := (data[5]&32)!=0
 	if first and not game.in_match(): game.select_venue(outdoor)
 	if game.house.terrace!=outdoor: return false
+	if first: game.house.set_cameras((data[5]&64)!=0)
 	if first:
 		for a in game.people:
 			a.visible = false

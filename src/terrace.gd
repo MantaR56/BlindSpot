@@ -10,7 +10,7 @@ static func build(h) -> void:
 	for i in 13:
 		for j in 13:
 			var p := Center+Vector3(i-6,0,j-6)*2
-			h.box(p-Vector3.UP*.05,Vector3(1.988,.10,1.988),"oak" if abs(i)>3 or j>2 else "stone")
+			h.box(p-Vector3.UP*.05,Vector3(1.988,.10,1.988),"oak" if maxi(absi(i),absi(j))<6 else "malachite")
 	var disk := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE*10.3

@@ -10,10 +10,12 @@ const MINT := Color("8ee1c2")
 const CORAL := Color("ff9c86")
 const RULE := Color("f6cb8052")
 const HOME := ["Тренировка","Создать лобби","Войти в лобби","Стать зрителем","Настройки","Выход"]
-const HINTS := ["Попробуй обе роли в одиночной игре.","Выбери режим и пригласи соперника по сети.","Найди шпиона снаружи или внутри особняка.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
+const HINTS := ["Выбери роль и освой её в одиночной игре.","Выбери режим и пригласи соперника по сети.","Подключись к партии по адресу ведущего.","Смотри за игрой со свободной камерой.","Измени графику, звук и управление.","Закрыть игру.","Рассмотри костюмы и жесты вблизи."]
 const PREFS := ["npc","quality","sensitivity","volume","music","play_music","fullscreen"]
 const RULES = preload("res://src/duel.gd").KEYS
 var training_venue := 0
+var poster := preload("res://src/menu_poster.gd").new()
+var staff_row := RULES.find("staff")+1
 var stress_row := RULES.find("stress")+1
 var venue_row := RULES.find("venue")+1
 var training_routes := 0
@@ -21,7 +23,7 @@ var route_row := RULES.find("routes")+1
 var mode_row := RULES.find("mode")+1
 var exit_lobby_row := RULES.size()+1
 var address_row := exit_lobby_row+1
-const LABELS := {"stress":"Стресс шпиона","venue":"Карта","routes":"Маршруты","mode":"Режим","calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
+const LABELS := {"staff":"Персонал","stress":"Стресс шпиона","venue":"Карта","routes":"Маршруты","mode":"Режим","calls":"Допросов за матч","duration":"Время допроса","checks":"Проверок за допрос","lies":"NPC могут лгать","chains":"Цепочек заданий","cough":"Кашель шпиона","npc":"Число NPC","quality":"Графика","sensitivity":"Чувствительность","volume":"Общая громкость","music":"Громкость музыки","play_music":"Музыка в игре","fullscreen":"На весь экран","minutes":"Время матча","attempts":"Попытки","spectators":"Зрители"}
 var game
 const ORDER := [0,1,2,3,6,4,5]
 var salon := preload("res://src/salon.gd").new()
@@ -64,7 +66,10 @@ func setup(owner_game) -> void:
 		address.add_theme_stylebox_override(id,panel)
 	address.text_submitted.connect(func(_value): activate(0))
 	address.text_changed.connect(func(_value): notice="")
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	get_viewport().size_changed.connect(fit_canvas)
 	resized.connect(position_form)
+	fit_canvas()
 	address.hide()
 	show_home()
 
@@ -90,6 +95,24 @@ func _switch(next:String, focus:int=0) -> void:
 		position_form()
 		address.grab_focus()
 		address.select_all()
+	queue_redraw()
+
+# The poster keeps scaling with the window. Controls stay at a fixed screen
+# size per monitor, shrinking uniformly only when the full layout cannot fit.
+# Scaling the Control itself keeps the LineEdit, hit tests and drawing aligned.
+func fit_canvas() -> void:
+	var vp := get_viewport()
+	var canvas := vp.get_visible_rect().size
+	if canvas.x<=0 or canvas.y<=0: return
+	var pixel := vp.get_screen_transform().get_scale().abs() if vp is Window else Vector2.ONE
+	if pixel.x<=0 or pixel.y<=0: return
+	var limit := 1.0
+	if vp is Window and DisplayServer.get_name()!="headless":
+		limit = maxf(1.0,DisplayServer.screen_get_size(get_window().current_screen).y/1080.)
+	var available := canvas*pixel
+	var factor := minf(limit,minf(available.x/1280.,available.y/720.))
+	scale = Vector2.ONE*factor/pixel
+	size = canvas/scale
 	queue_redraw()
 
 func position_form() -> void:
@@ -143,9 +166,10 @@ func rect(i:int) -> Rect2:
 			o = middle()
 			if game.duel.phase=="connecting": return Rect2(o+Vector2(324,378),Vector2(298,52))
 			if i==0: return Rect2(o+Vector2(512,554),Vector2(384,54))
-			if i==stress_row: return Rect2(o+Vector2(50,473),Vector2(378,41))
-			if i==venue_row: return Rect2(o+Vector2(50,429),Vector2(378,41))
-			if i==route_row: return Rect2(o+Vector2(50,385),Vector2(378,41))
+			if i==staff_row: return Rect2(o+Vector2(50,482),Vector2(378,34))
+			if i==stress_row: return Rect2(o+Vector2(50,445),Vector2(378,34))
+			if i==venue_row: return Rect2(o+Vector2(50,408),Vector2(378,34))
+			if i==route_row: return Rect2(o+Vector2(50,371),Vector2(378,34))
 			if i==mode_row: return Rect2(o+Vector2(50,155),Vector2(378,44))
 			if i==exit_lobby_row: return Rect2(o+Vector2(50,554),Vector2(378,54))
 			if i==address_row: return Rect2(o+Vector2(196,42),Vector2(224,43))
@@ -159,6 +183,7 @@ func adjustable(i:int) -> bool:
 func change(key:String, current:int, step:int) -> int:
 	match key:
 		"npc": return clampi(current+step,8,60)
+		"staff": return current if game.duel.config.mode else clampi(current+step,0,3)
 		"calls","checks": return clampi(current+step,0,4)
 		"duration": return clampi(current+15*step,30,60)
 		"chains": return clampi(current+step,1,6)
@@ -321,6 +346,9 @@ func _input(e:InputEvent) -> void:
 					rows.insert(3,venue_row)
 					rows.erase(stress_row)
 					rows.insert(4,stress_row)
+					if staff_row>0:
+						rows.erase(staff_row)
+						rows.insert(5,staff_row)
 					selection = rows[posmod(rows.find(selection)+(-1 if up else 1),rows.size())]
 				elif page=="home": selection = ORDER[posmod(ORDER.find(selection)+(-1 if up else 1),ORDER.size())]
 				else: selection = posmod(selection+(-1 if up else 1),count())
@@ -472,6 +500,8 @@ func button_face(i:int, pictogram:bool=false) -> void:
 	var sel := selection==i
 	var p := box.position
 	var mid := box.get_center()
+	if pictogram and not sel:
+		line(p+Vector2(57,box.size.y),box.end-Vector2(8,0),Color("8fcac31f"))
 	if sel:
 		var w := box.size.x
 		var h := box.size.y
@@ -524,6 +554,7 @@ func option(i:int,key:String,value:int) -> void:
 	var sel := selection==i
 	var caption := str(value)
 	match key:
+		"staff": caption = "—" if game.duel.config.mode else ("Выкл." if value==0 else str(value))
 		"stress": caption = "Вкл." if value else "Выкл."
 		"venue": caption = "Лунная терраса" if value else "Особняк"
 		"routes": caption = "Случайные" if value else "Классика"
@@ -541,7 +572,10 @@ func option(i:int,key:String,value:int) -> void:
 	var x := box.end.x-half-38
 	draw_rect(box,Color("214149") if sel else Color("122e3bee"))
 	if sel: draw_rect(Rect2(box.position,Vector2(3,box.size.y)),GOLD)
-	txt(Vector2(box.position.x+17,mid.y+6),LABELS[key],17,IVORY)
+	txt(Vector2(box.position.x+17,mid.y+6),LABELS[key],17,SOFT if key=="staff" and game.duel.config.mode else IVORY)
+	if key=="staff" and game.duel.config.mode:
+		txt(Vector2(x-half,mid.y+6),caption,17,SOFT,2*half,HORIZONTAL_ALIGNMENT_CENTER)
+		return
 	txt(Vector2(x-half,mid.y+6),caption,17,GOLD if sel else MINT,2*half,HORIZONTAL_ALIGNMENT_CENTER)
 	for s in [-1,1]:
 		arrow(Vector2(x+s*(half+14),mid.y),s,GOLD if sel else SOFT)
@@ -600,12 +634,13 @@ func lobby() -> void:
 	var hint := "Игра начнётся, когда оба будут готовы."
 	if duel.is_host and not duel.connected: hint = "Передай второму игроку свой IPv4."
 	if duel.error: hint = duel.error
-	line(o+Vector2(50,375),o+Vector2(428,375),RULE)
+	line(o+Vector2(50,362),o+Vector2(428,362),RULE)
 	var help := "Детектор проверяет последний ответ."
 	if duel.config.calls==0: help = "Допросы в этом матче отключены."
 	elif duel.config.checks==0: help = "Допросы пройдут без детектора лжи."
 	if not duel.error:
-		if selection==stress_row: hint = "При стрессе шпион поглядывает на часы."
+		if selection==stress_row: hint = "70+  ·  Часы чаще       90+  ·  Кашель"
+		elif selection==staff_row: hint = "Персонал доступен в режиме «Снайпер»." if field else "Свидетели могут выдать шпиона снайперу."
 		elif selection in [7,8,9,10]: hint = help
 	txt(o+Vector2(50,539),hint,15,CORAL if duel.error else MINT,383)
 	for i in RULES.size():
@@ -627,8 +662,10 @@ func _draw() -> void:
 		lobby()
 		return
 	var o := left()
-	if page!="salon": draw_rect(Rect2(Vector2.ZERO,size),Color("04121c32"))
-	draw_texture_rect(shadow,Rect2(0,0,(o.x+436)/(.64 if page=="salon" else .54),size.y),false)
+	if page=="salon":
+		draw_texture_rect(shadow,Rect2(0,0,(o.x+436)/.64,size.y),false)
+	else:
+		poster.paint(self,clock)
 	for s in [-1,1]:
 		var edge := Vector2(26,26 if s==-1 else size.y-26)
 		line(edge,edge+Vector2(65,0),GOLD)
@@ -642,7 +679,7 @@ func _draw() -> void:
 		draw_salon(o)
 		return
 	if page=="home":
-		title(o+Vector2(0,142))
+		title(o+Vector2(0,136))
 		for i in HOME.size(): button(i,HOME[i],true)
 		button(6,"Гости особняка",true)
 		line(o+Vector2(0,429),o+Vector2(394,429),RULE)
@@ -694,7 +731,7 @@ func _draw() -> void:
 	if page=="home" and preload("res://src/archive.gd").exists(): keys = "F9     Открыть последний повтор   →"
 	if page=="settings": keys = "↑ ↓    Выбор     ·     ← →    Изменить     ·     Esc    Назад"
 	txt(o+Vector2(0,684),keys,13,SOFT)
-	txt(o+Vector2(319,684),"0.9.7",14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
+	txt(o+Vector2(319,684),ProjectSettings.get_setting("application/config/version",""),14,GOLD,75,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_salon(o:Vector2) -> void:
 	txt(o+Vector2(0,178),"Гости особняка",40)

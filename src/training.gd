@@ -43,6 +43,7 @@ const GAP := .42
 const DEADLINE := 2.4
 var stress = preload("res://src/stress.gd").new()
 var stress_enabled := true
+var stress_cough := false
 var cough_left := 0.0
 var failures := 0
 var release_required := false
@@ -92,6 +93,7 @@ func update(delta:float, station:int, held:bool, allowed := true) -> bool:
 		record(0,"interrupted",labels[active])
 		failures += 1
 		if stress_enabled: stress.raise_by(32)
+		stress_cough = false
 		cough_left = RECOVERY
 		release_required = held
 		active = -1

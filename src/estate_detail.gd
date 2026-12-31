@@ -21,6 +21,18 @@ static func pendant(h,x:float,z:float) -> void:
 	var p := Vector3(x,0,z)
 	for row in [[4.94,2.46,.092,"mahogany"],[4.88,2.21,.04,h.BRASS],[4.834,1.97,.048,MIDNIGHT],[4.795,1.84,.021,"cove"],[4.766,1.74,.06,MIDNIGHT],[4.69,.13,.21,h.BRASS],[4.61,.38,.087,h.BRASS],[4.49,1.43,.052,h.BRASS],[4.424,1.25,.103,"cove"],[4.31,1.02,.051,h.BRASS],[4.23,.83,.132,"cove"],[4.12,.55,.055,h.BRASS],[4.07,.42,.061,"crystal"],[3.99,.18,.097,h.BRASS]]:
 		cylinder(h,p+Vector3.UP*row[0],row[1],row[2],row[3])
+	# Crown chains and a graduated fringe of cut glass, suspended above the field of view.
+	for i in 12:
+		var a := i*TAU/12
+		var out := Vector3(sin(a),0,cos(a))
+		for j in 7:
+			var k := j/6.
+			var pos := p+out*(.29+k*.64)+Vector3.UP*(4.68-.24*sin(k*PI*.72))
+			h.instance(pos,Vector3(.061,.081,.061),h.BRASS if j%2==0 else "ice",Basis.IDENTITY,"leaf")
+		var end := p+out*.93
+		cylinder(h,end+Vector3.UP*4.39,.084,.144,h.BRASS)
+		h.instance(end+Vector3.UP*4.205,Vector3(.079,.287,.079),"crystal",Basis(Vector3.UP,a+PI*.25))
+		h.instance(end+Vector3.UP*4.02,Vector3(.097,.126,.097),"ice",Basis.IDENTITY,"leaf")
 	for tier in 3:
 		var radius := .69-tier*.214
 		var rings := 24-tier*6

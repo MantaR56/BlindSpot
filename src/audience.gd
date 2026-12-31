@@ -64,6 +64,7 @@ func snapshot(game) -> PackedByteArray:
 	# Send one global voice rule. Do not send a spy-specific gender flag.
 	data[5] |= game.duel.config.cough<<3
 	data[5] |= int(game.house.terrace)<<5
+	data[5] |= int(game.duel.config.mode)<<6
 	data.encode_u32(6,roundi(game.run.elapsed*1000))
 	data.encode_u16(10,game.house.trace_mask)
 	var off := HEADER

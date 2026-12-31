@@ -105,7 +105,11 @@ func update(game,dt:float) -> void:
 		journal.observe(game,-1,0)
 		cancel()
 		aim = -1
-	outlines.sync(game,marks,aim)
+	var visible_marks := marks
+	if game.duel.report_id>=0 and game.duel.report_left>0:
+		visible_marks = marks.duplicate()
+		visible_marks[game.duel.report_id] = true
+	outlines.sync(game,visible_marks,aim)
 	suspects.sync(game,marks,cleared)
 
 func cancel() -> void:
@@ -245,6 +249,15 @@ func reticle(hud,c:Vector2) -> void:
 func draw(hud,game) -> void:
 	var c:Vector2 = hud.size*.5
 	reticle(hud,c)
+	var reported:int = game.duel.report_id
+	if reported>=0 and reported<game.people.size() and game.duel.report_left>0:
+		var head:Vector3 = game.people[reported].position+Vector3.UP*(1.72 if game.people[reported].seated else 2.08)
+		if game.camera.is_position_in_frustum(head):
+			var pin:Vector2 = game.camera.unproject_position(head)
+			hud.draw_colored_polygon(PackedVector2Array([pin+Vector2(-8,-11),pin+Vector2(8,-11),pin]),CORAL)
+		var message := "Сигнал персонала    ·    %.1f с" % game.duel.report_left
+		hud.draw_rect(Rect2(c.x-144,103,288,34),INK)
+		hud.line_at(c.x-124,126,message,GOLD,16)
 	hud.draw_rect(Rect2(24,22,280,86),INK)
 	hud.draw_rect(Rect2(24,22,3,86),GOLD)
 	hud.line_at(44,49,"С Н А Й П Е Р      /      %.1f×" % (tan(deg_to_rad(BASE*.5))/tan(deg_to_rad(game.camera.fov*.5))),GOLD,14)

@@ -9,6 +9,8 @@ const Front = preload("res://src/front.gd")
 const Duel = preload("res://src/duel.gd")
 const Operative = preload("res://src/operative.gd")
 const Scope = preload("res://src/scope.gd")
+const Witnesses = preload("res://src/witnesses.gd")
+var witnesses := Witnesses.new()
 var duel := Duel.new()
 const SecurityPanel = preload("res://src/security_panel.gd")
 var security_panel := SecurityPanel.new()
@@ -106,7 +108,7 @@ func _ready() -> void:
 		elif arg.begins_with("--watch="): watch(arg.get_slice("=",1))
 		elif arg=="--lobby": create_lobby()
 		elif arg.begins_with("--join="): join_lobby(arg.get_slice("=",1))
-	print("Blind Spot 0.9.7 | NPC=",settings.npc," seed=",seed_value)
+	print("Blind Spot 0.9.8 | NPC=",settings.npc," seed=",seed_value)
 
 func setting(key:String,value) -> void:
 	if not settings.has(key): return
@@ -147,6 +149,8 @@ func select_venue(outdoor:bool) -> void:
 
 func reset_world(count:int,as_sniper:=false) -> void:
 	hud.clear_reveal()
+	witnesses.outlines.clear_all(self)
+	witnesses = Witnesses.new()
 	security_panel = SecurityPanel.new()
 	in_dialogue = false
 	if review.spatial: review.cinema.leave(self)
@@ -155,6 +159,7 @@ func reset_world(count:int,as_sniper:=false) -> void:
 	if scope: scope.close(self)
 	var venue:int = duel.config.venue if in_match() else (front.training_venue if screen=="training" else 0)
 	select_venue(venue==1)
+	house.set_cameras(bool(duel.config.mode) and screen in ["duel","training"])
 	party.reset()
 	house.occupied_hubs.clear()
 	house.resident = seed_value%2
@@ -207,6 +212,13 @@ func reset_world(count:int,as_sniper:=false) -> void:
 				1: kind = "guard"
 				2,3: kind = "staff"
 				4: kind = "vip"
+		if duel.config.mode==0 and screen in ["training","duel"]:
+			if kind=="staff": kind = "guest"
+			var slot := Witnesses.SLOTS.find(i)
+			if slot>=0 and slot<duel.config.staff:
+				kind = "staff"
+				a.patrol = true
+				witnesses.team[i] = true
 		a.setup(i,kind,seed_value,costumes.pop_at(rng.randi_range(0,costumes.size()-1)))
 		if i==0:
 			player = a
@@ -226,6 +238,7 @@ func reset_world(count:int,as_sniper:=false) -> void:
 			a.seat = index
 			s.owner = i
 			a.rest += 16+i if i in [3,6,7] and screen!="front" else i%5
+			if a.patrol: a.rest = .35
 			a.turn(s.face-s.p,1)
 	# A fixed entrance would immediately reveal the spy in competitive matches.
 	if screen=="duel" or practice:
@@ -303,9 +316,9 @@ func start_observer_training(field:bool) -> void:
 	duel.close()
 	stream.close()
 	screen = "training"
+	duel.config.mode = int(field)
 	reset_world(settings.npc,true)
 	duel.start_practice(population)
-	duel.config.mode = int(field)
 	if field:
 		duel.public_order = range(people.size())
 		setup_agent()
@@ -479,6 +492,7 @@ func network_tick(dt:float) -> void:
 		if not viewer.apply(self,bytes): stream.fail("Состав участников изменился")
 		elif first:
 			screen = "watching"
+			witnesses.outlines.clear_all(self)
 			orbit = 0.0
 			pause_game(false)
 	if not stream.link:
@@ -708,6 +722,7 @@ func camera_tick(delta:float) -> void:
 	camera.position = focus+back*arm
 	camera.look_at(focus)
 	subject.body.visible = arm>.7
+	if not viewer and witnesses.team: witnesses.outlines.sync(self,witnesses.team,-1)
 
 func movement() -> Vector2:
 	return Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).normalized()
@@ -790,7 +805,14 @@ func advance(delta:float,dir:Vector2,held:bool) -> void:
 			run.active = -1
 			run.progress = 0.0
 			run.release_required = held
-	if run.update(delta,station,held,permitted):
+	var completed := run.update(delta,station,held,permitted)
+	witnesses.tick(self,delta,completed)
+	if run.stress_enabled and duel.warmup<=0 and run.stress.cough_due(delta,run,security.stopped(0)):
+		run.stress_cough = true
+		run.cough_left = Training.RECOVERY
+		cover_time = 0
+		party.leave()
+	if completed:
 		review.note(0,run.labels[station])
 		if not practice: audio.play("mark",1.22)
 		house.apply_traces(house.trace_mask | (1 << station))
@@ -865,6 +887,7 @@ func _process(delta:float) -> void:
 		return
 	network_tick(delta)
 	if screen=="front": return
+	if witnesses.outlines.overlay and (paused or end_screen() or duel.interview>=0): witnesses.outlines.sync(self,{},-1)
 	if in_dialogue!=(duel.interview>=0):
 		security_panel.opened = false
 		in_dialogue = duel.interview>=0

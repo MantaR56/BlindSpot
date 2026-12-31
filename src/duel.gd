@@ -4,12 +4,14 @@ extends RefCounted
 # actor rows go to the other player. No RPC, object decoding or client clock.
 const Audience = preload("res://src/audience.gd")
 const PORT := 28732
-const MAGIC := 0x48445342 # BSDH
+const MAGIC := 0x49445342 # BSDI
 const HEADER := 7
 const Security = preload("res://src/security.gd")
 const SECURITY_OFFSET := 84
 const MODE_OFFSET := SECURITY_OFFSET + Security.BYTES
-const STATE_BYTES := MODE_OFFSET + 5
+const STATE_BYTES := MODE_OFFSET + 8
+var report_id := -1
+var report_left := 0.0
 const AGENT_PID := 2
 var agent_index := -1
 var agent_motion := Vector2.ZERO
@@ -20,11 +22,11 @@ var security := Security.new()
 const MAX_FRAME := STATE_BYTES + Audience.HEADER + 61*Audience.ROW
 const QUEUE_LIMIT := 49152
 const TIMEOUT := 8.0
-const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5,"calls":2,"duration":60,"checks":2,"lies":1,"mode":0,"routes":1,"venue":0,"stress":1}
-const KEYS := ["npc","minutes","attempts","spectators","cough","chains","calls","duration","checks","lies","mode","routes","venue","stress"]
-const RULE_OFFSETS := [8,9,10,11,12,75,76,77,78,79,MODE_OFFSET,MODE_OFFSET+2,MODE_OFFSET+3,MODE_OFFSET+4]
-const LOW := [8,1,1,0,0,1,0,30,0,0,0,0,0,0]
-const HIGH := [60,30,5,1,2,6,4,60,4,1,1,1,1,1]
+const DEFAULTS := {"npc":30,"minutes":15,"attempts":2,"spectators":1,"cough":0,"chains":5,"calls":2,"duration":60,"checks":2,"lies":1,"mode":0,"routes":1,"venue":0,"stress":1,"staff":2}
+const KEYS := ["npc","minutes","attempts","spectators","cough","chains","calls","duration","checks","lies","mode","routes","venue","stress","staff"]
+const RULE_OFFSETS := [8,9,10,11,12,75,76,77,78,79,MODE_OFFSET,MODE_OFFSET+2,MODE_OFFSET+3,MODE_OFFSET+4,MODE_OFFSET+5]
+const LOW := [8,1,1,0,0,1,0,30,0,0,0,0,0,0,0]
+const HIGH := [60,30,5,1,2,6,4,60,4,1,1,1,1,1,3]
 const PHASES := ["lobby","playing","result"]
 const OUTCOMES := ["","Шпион раскрыт","Время вышло","Попытки исчерпаны","Шпион сохранил прикрытие"]
 enum { HELLO, HEARTBEAT, STATE, RULE, READY, ACCUSE, REMATCH, RETURN_VOTE, AIM, LOG_PAGE, CALL_GUEST, RELEASE_GUEST, ASK, CHECK_ANSWER, DECIDE, END_QUESTIONS, SECURITY_ORDER, WALK }
@@ -210,6 +212,8 @@ func _clear_match() -> void:
 	agent_index = -1
 	agent_reach = Callable()
 	security = Security.new()
+	report_id = -1
+	report_left = 0.0
 	facts = Testimony.new()
 	public_order = []
 	_reset_dialogue()
@@ -551,6 +555,9 @@ func _state(snapshot := PackedByteArray()) -> void:
 	data.encode_u16(82,ceili(decision_left*1000))
 	security.write(data,SECURITY_OFFSET)
 	data[MODE_OFFSET+1] = agent_index+1
+	if phase=="playing" and report_left>0 and report_id>=0:
+		data[MODE_OFFSET+6] = report_id+1
+		data[MODE_OFFSET+7] = ceili(report_left*20)
 	data.append_array(snapshot)
 	_send(STATE,data)
 
@@ -574,6 +581,12 @@ func _apply(data:PackedByteArray) -> bool:
 			for i in KEYS.size():
 				if data[RULE_OFFSETS[i]]!=config[KEYS[i]]: return false
 	var count := data[8]+1
+	var report:int = data[MODE_OFFSET+6]-1
+	var ticks:int = data[MODE_OFFSET+7]
+	if report>=count or ticks>60 or (report<0)!=(ticks==0): return false
+	if ticks and (incoming!="playing" or data[MODE_OFFSET]!=0 or data[MODE_OFFSET+5]==0): return false
+	report_id = report
+	report_left = ticks*.05
 	var index:int = data[MODE_OFFSET+1]-1
 	if index>=count or (index>=0 and data[MODE_OFFSET]==0): return false
 	if data[MODE_OFFSET]==1 and data.size()>STATE_BYTES and index<0: return false

@@ -24,6 +24,17 @@ func _initialize():
 	expect(not s.tick(1.,"idle",false,false),"cooldown")
 	s.tick(2.4,"talk",false,true)
 	expect(s.level<70 and s.calming,"conversation calms")
+	expect(s.delay<=7.0,"short watch interval")
+	run.cough_left = 0
+	s.level = 89.99
+	expect(not s.cough_due(.01,run,false),"below critical")
+	s.level = 90
+	expect(s.cough_due(.01,run,false),"critical cough")
+	expect(not s.cough_due(5.,run,false),"critical cooldown")
+	run.active = 2
+	expect(not s.cough_due(6.,run,false),"defer during mission")
+	run.active = -1
+	expect(s.cough_due(.01,run,false),"cough after mission")
 	s.raise_by(120)
 	expect(s.level==100,"cap")
 	s.tick(20.,"sit_read",false,true)

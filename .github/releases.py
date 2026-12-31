@@ -35,6 +35,7 @@ notes = {
     "0.9.5": "Новая карта «Лунная терраса». Выберите крышу в тренировке или лобби. Доступны снайпер, контрразведка, зрители и повторы. Для сетевой игры обновите оба клиента (BSDF).",
     "0.9.6": "Лунная терраса над заливом. Новая набережная, маяк, парусники и шесть цепочек на двенадцати новых позициях. Обновите оба клиента (BSDG). Старые повторы террасы используют новую геометрию.",
     "0.9.7": "Стресс шпиона. При высоком напряжении шпион поглядывает на часы. Прикрытие, беседы и отдых за столом снижают стресс. Правило можно отключить в лобби. Обновите оба клиента (BSDH).",
+    "0.9.8": "Патрули персонала, частые взгляды на часы при стрессе от 70 и кашель от 90, камеры на обеих картах, новое освещение и главное меню. Обновите оба клиента (BSDI).",
 }
 
 history = {}
@@ -63,5 +64,10 @@ for version, sha in history.items():
     if run("git", "tag", "--list", tag) and run("git", "rev-list", "-1", tag) != sha:
         sys.exit("Existing tag points elsewhere: " + tag)
     body = notes[version] + "\n\nСкачайте **Source code (zip)** и распакуйте архив. Откройте project.godot в Godot. Для сетевой игры используйте одинаковую версию."
+    if tuple(map(int,version.split("."))) >= (0,9,8):
+        body = notes[version] + "\n\nСкачайте ZIP для Windows или Linux и распакуйте целиком. Запускайте BlindSpot.exe или BlindSpot.x86_64 рядом с BlindSpot.pck. Архив Source code содержит проект для редактора. Готовые сборки появляются после завершения GitHub Actions."
     subprocess.run(["gh", "release", "create", tag, "--target", sha, "--title", "Blind Spot " + version,
                     "--notes", body, "--latest=" + str(version == next(reversed(notes))).lower()], check=True)
+
+if "--publish" in sys.argv:
+    subprocess.run(["bash", ".github/desktop.sh"], check=True)

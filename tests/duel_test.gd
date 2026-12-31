@@ -53,6 +53,17 @@ func play() -> void:
 		spy.tick(2)
 		await pump()
 	expect(sniper.warmup==0 and spy.warmup==0,"preview complete")
+	if not spy.config.mode and spy.config.staff:
+		spy.report_id = 5
+		spy.report_left = 3.
+		spy._state()
+		await pump()
+		expect(sniper.report_id==5 and sniper.report_left==3 and sniper.spy_index==-1,"temporary witness report")
+		spy.report_id = -1
+		spy.report_left = 0.
+		spy._state()
+		await pump()
+		expect(sniper.report_id==-1 and sniper.report_left==0,"report expired")
 
 
 func start() -> void:
@@ -65,6 +76,12 @@ func start() -> void:
 	await pump()
 	expect(guest.connected and host.connected and guest.phase=="lobby","handshake")
 	expect(host.config.cough==0 and guest.config.cough==0,"automatic cough by default")
+	expect(guest.config.staff==2,"two witnesses by default")
+	guest.set_rule("staff",3)
+	await pump()
+	expect(host.config.staff==3,"guest sets patrol count")
+	host.set_rule("staff",2)
+	await pump()
 	expect(guest.config.duration==60 and guest.config.calls==2 and guest.config.checks==2 and guest.config.lies==1,"default interview rules")
 	for entry in [["duration",31],["duration",75],["checks",5],["calls",5],["lies",2]]:
 		host.set_rule(entry[0],entry[1])

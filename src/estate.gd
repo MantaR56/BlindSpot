@@ -137,6 +137,7 @@ func finish_material(dye:String) -> Material:
 		var custom := ShaderMaterial.new()
 		if dye in SURFACES:
 			custom.shader = FABRIC
+			custom.set_shader_parameter("outdoor",terrace)
 			custom.set_shader_parameter("kind",SURFACES[dye][0])
 			custom.set_shader_parameter("dye",Color(SURFACES[dye][1]))
 		else:
@@ -149,7 +150,7 @@ func finish_material(dye:String) -> Material:
 
 	return mat
 
-func bake() -> void:
+func bake(parent:Node=self) -> void:
 	var materials := {}
 	for key in batches:
 		var m := MultiMesh.new()
@@ -193,7 +194,9 @@ func bake() -> void:
 			draw.visible = group<0
 		draw.multimesh = m
 		draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(draw)
+		if terrace and parent==self and (batch_shapes[key]=="blade" or dye in [INK,"mahogany","malachite","oak"]):
+			draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		parent.add_child(draw)
 	batches.clear()
 	batch_shapes.clear()
 
@@ -477,3 +480,14 @@ func shortcut(a:Vector2, path:PackedVector2Array, guest:bool) -> PackedVector2Ar
 const PORT_NAMES := {"Галерея":"Роза ветров","Бар":"Причал","Библиотека":"Диспетчерская","Зимний сад":"Бельведер","Музыкальный зал":"Радиопост","Салон":"Кафе","Архив":"Таможня"}
 func label(value:String) -> String:
 	return PORT_NAMES.get(value,value) if terrace else value
+
+var cameras: Node3D
+
+func set_cameras(enabled:bool) -> void:
+	if enabled and not cameras:
+		var rig := preload("res://src/camera_rig.gd").new()
+		add_child(rig)
+		rig.build(self)
+		cameras = rig
+	if cameras:
+		cameras.visible = enabled

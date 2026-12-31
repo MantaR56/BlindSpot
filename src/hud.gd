@@ -305,6 +305,7 @@ func _draw() -> void:
 	if t.stress_enabled:
 		var stress = t.stress
 		var hot:bool = stress.level>=stress.ALERT
+		var critical:bool = stress.level>=stress.CRITICAL
 		var tint := MINT if stress.calming else (CORAL if hot else GOLD)
 		draw_rect(Rect2(24,bottom,338,38),PANEL)
 		line_at(43,bottom+23,"Стресс  %d" % floori(stress.level),tint,14)
@@ -314,8 +315,15 @@ func _draw() -> void:
 		bottom += 42
 		if hot and not stress.calming:
 			draw_rect(Rect2(24,bottom,338,26),PANEL)
-			line_at(43,bottom+17,"Снизь стресс   ·   F  Прикрытие или беседа",GOLD,13)
+			line_at(43,bottom+17,"Риск кашля   ·   F  Прикрытие" if critical else "Снизь стресс   ·   F  Прикрытие или беседа",GOLD,13)
 			bottom += 30
+	if sim.witnesses.team:
+		var risk:bool = sim.witnesses.watching
+		var hint := "Персонал видит тебя" if risk else "Персонал   ·   %d" % sim.witnesses.team.size()
+		if sim.duel.report_left>0: hint = "Тебя заметили   ·   %.1f с" % sim.duel.report_left
+		draw_rect(Rect2(24,bottom,338,28),PANEL)
+		line_at(43,bottom+19,hint,CORAL if risk or sim.duel.report_left>0 else GOLD,14)
+		bottom += 32
 	if sim.stream.listener.is_listening():
 		draw_rect(Rect2(24,bottom,338,37),PANEL)
 		draw_circle(Vector2(46,bottom+18),4,CORAL)
@@ -328,7 +336,7 @@ func _draw() -> void:
 	var extra := []
 	var i:int = sim.station
 	if sim.stream.error: tip = [["",sim.stream.error]]
-	elif t.cough_left>0: tip = [["","Задание сорвано   ·   Кашель   %.1f с" % t.cough_left]]
+	elif t.cough_left>0: tip = [["",("Стресс   ·   Кашель   %.1f с" if t.stress_cough else "Задание сорвано   ·   Кашель   %.1f с") % t.cough_left]]
 	elif t.release_required: tip = [["E","Отпусти для повтора"]]
 	elif sim.pilot>0:
 		tip = [["","Автопилот   ·   %d с" % ceili(sim.pilot)],["WASD","Взять управление"]]
